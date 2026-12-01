@@ -1,7 +1,8 @@
 # From the package or its parent: Rscript --vanilla PolyTest.R
-# Optional arguments: derivative FTIR RDS, new output folder, unfiltered run folder.
+# Optional arguments: derivative FTIR or Raman RDS, output folder, unfiltered run folder.
 # Supplying the previous unfiltered run requests the faster forward-only check.
 # Add --balanced-seed 20261124 for an equal-size stratified bidirectional run.
+# Add --forward-only to score observed plastic queries only.
 # From RStudio: source("PolyTest.R"); result <- run_poly_test(balanced_seed = 20261124)
 # Match scores are Pearson r for the cropped first derivatives.
 
@@ -176,7 +177,7 @@ poly_bidirectional_reports <- function(output, forward, reverse, type_best,
     graphics::plot(cdf$r, cdf[[2L]], type = "s", col = colors[1L], lwd = 2.5,
                    xlim = range(min(forward, reverse), 1), ylim = c(0, 1),
                    xlab = "Best Pearson correlation", ylab = "Fraction at or below r",
-                   main = "Best FTIR matches in both directions")
+                   main = "Best matches in both directions")
     graphics::lines(cdf$r, cdf[[3L]], type = "s", col = colors[2L], lwd = 2.5)
     graphics::legend(
       "topleft",
@@ -275,13 +276,16 @@ poly_histogram <- function(scores, path, review_cutoff = 0.90) {
 
 run_poly_test <- function(input = NULL, output = NULL, batch_size = 512L,
                           reference_block = 50000L, review_cutoff = 0.90,
-                          baseline = NULL, balanced_seed = NULL) {
+                          baseline = NULL, balanced_seed = NULL,
+                          forward_only = FALSE) {
+  stopifnot(is.logical(forward_only), length(forward_only) == 1L,
+            !is.na(forward_only))
   if (!is.null(balanced_seed)) {
     stopifnot(is.numeric(balanced_seed), length(balanced_seed) == 1L,
               is.finite(balanced_seed), balanced_seed >= 0,
               balanced_seed <= .Machine$integer.max,
               balanced_seed == trunc(balanced_seed))
-    if (!is.null(baseline)) stop("Balanced sampling requires a fresh bidirectional run.")
+    if (!is.null(baseline)) stop("Balanced sampling requires a fresh run.")
     balanced_seed <- as.integer(balanced_seed)
   }
   repo <- poly_repo()
@@ -317,15 +321,19 @@ run_poly_test <- function(input = NULL, output = NULL, batch_size = 512L,
             !anyDuplicated(ids), identical(md$sample_name, ids),
             all(is.finite(x$wavenumber)), !is.unsorted(x$wavenumber, strictly = TRUE),
             all(c("file_id", "spectrum_type", "spectrum_origin", "material_type",
-                  "material_class", "spectrum_identity", "library_name") %in% names(md)),
-            all(tolower(md$spectrum_type) == "ftir"))
+                  "material_class", "spectrum_identity", "library_name") %in% names(md)))
+  spectrum_type <- unique(tolower(trimws(md$spectrum_type)))
+  if (length(spectrum_type) != 1L || !spectrum_type %in% c("ftir", "raman")) {
+    stop("Use a library containing only FTIR or only Raman spectra.")
+  }
   if (is.null(attr(x, "derivative_order")) || attr(x, "derivative_order") != 1L) {
-    stop("Use a first-derivative FTIR artifact.")
+    stop("Use a first-derivative artifact.")
   }
   rows <- which(x$wavenumber >= 800 & x$wavenumber <= 3200)
   stopifnot(length(rows) >= 3L, min(x$wavenumber) <= 800, max(x$wavenumber) >= 3200)
   wn <- x$wavenumber[rows]
   poly_log("Artifact SHA-256: %s", sha256)
+  poly_log("Spectrum type: %s", spectrum_type)
   poly_log("Window: %g to %g cm^-1 on the native grid (%d points)", min(wn), max(wn), length(wn))
 
   origin <- trimws(as.character(md$spectrum_origin))
@@ -418,7 +426,7 @@ run_poly_test <- function(input = NULL, output = NULL, batch_size = 512L,
   n_scan <- length(scan)
   query <- poly_slice(x, rows, query_info$cols[if (n_scan) scan else 1L])
   starts <- if (n_scan) seq.int(1L, n_reference, by = reference_block) else integer()
-  bidirectional <- is.null(baseline)
+  bidirectional <- is.null(baseline) && !forward_only
   batches <- function(indices) split(indices, ceiling(seq_along(indices) / batch_size))
   if (bidirectional) {
     polymer_type <- as.character(md$material_class[query_info$cols])
@@ -615,7 +623,8 @@ run_poly_test <- function(input = NULL, output = NULL, batch_size = 512L,
   for (i in head(distinct, 12L)) poly_review_plot(review_data, i)
   grDevices::dev.off()
 
-  report <- list(input = input, sha256 = sha256, window = range(wn), points = length(wn),
+  report <- list(input = input, sha256 = sha256, spectrum_type = spectrum_type,
+                 window = range(wn), points = length(wn),
                  query_count = n_query, reference_count = n_reference,
                  reference_eligible_count = n_reference_eligible,
                  balanced_seed = balanced_seed,
@@ -641,6 +650,8 @@ run_poly_test <- function(input = NULL, output = NULL, batch_size = 512L,
 
 if (sys.nframe() == 0L) {
   args <- commandArgs(trailingOnly = TRUE)
+  forward_only <- "--forward-only" %in% args
+  args <- args[args != "--forward-only"]
   seed_flag <- match("--balanced-seed", args)
   seed <- NULL
   if (!is.na(seed_flag)) {
@@ -651,8 +662,9 @@ if (sys.nframe() == 0L) {
   labels <- c("input", "output", "baseline")
   if (length(args) > length(labels)) {
     stop(paste("Usage: Rscript PolyTest.R [input.rds] [new-output-directory]",
-               "[unfiltered-run-directory | --balanced-seed SEED]"))
+               "[unfiltered-run-directory | --balanced-seed SEED] [--forward-only]"))
   }
   do.call(run_poly_test,
-          c(setNames(as.list(args), head(labels, length(args))), list(balanced_seed = seed)))
+          c(setNames(as.list(args), head(labels, length(args))),
+            list(balanced_seed = seed, forward_only = forward_only)))
 }
