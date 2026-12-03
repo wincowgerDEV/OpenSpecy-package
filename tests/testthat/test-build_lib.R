@@ -2122,6 +2122,7 @@ test_that("metadata name helpers support smart and extensible matching", {
     data.table::data.table(
       Organization = c(" Monterey Bay Aquarium Research Institute ", "NULL"),
       SpectrumType = c("Raman", " not available "),
+      molecule_smiles = factor(c(" C1CCCCC1 ", "c1ccccc1")),
       numeric_value = c(1, 2)
     ),
     clean_values = TRUE
@@ -2131,6 +2132,11 @@ test_that("metadata name helpers support smart and extensible matching", {
     c("monterey bay aquarium research institute", NA)
   )
   expect_equal(cleaned_values$spectrum_type, c("raman", NA))
+  expect_identical(cleaned_values$molecule_smiles, c("C1CCCCC1", "c1ccccc1"))
+  expect_identical(
+    lib_clean_metadata(data.frame(molecule_smiles = c("N", " NULL ")), clean_values = TRUE)$molecule_smiles,
+    c("N", NA_character_)
+  )
   expect_equal(cleaned_values$numeric_value, c(1, 2))
 
   strict_lookup <- lib_metadata_name_lookup(

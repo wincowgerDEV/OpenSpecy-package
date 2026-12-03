@@ -47,7 +47,8 @@ compatible rule table. Use \code{NULL} to clean names without alias merging.}
 
 \item{clean_values}{logical; whether \code{lib_clean_metadata()} should also
 lowercase, trim, ASCII-normalize, and normalize blank/unknown character or
-factor metadata values.}
+factor metadata values. The \code{molecule_smiles} field retains its chemical
+letter case.}
 }
 \value{
 \code{lib_metadata_name_lookup()} returns a data.table of rules.

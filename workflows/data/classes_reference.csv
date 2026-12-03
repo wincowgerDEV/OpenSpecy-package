@@ -62,7 +62,7 @@ spectrum_identity,material
 1-pcc (lot #03-19-2001),other material
 1-propanol,organic matter
 1-vinyl-2-pyrolidinone,organic matter
-10_glucose_monohydrate_analar,other material
+10_glucose_monohydrate_analar,organic matter
 11-aminoundecanoic acid,organic matter
 11_glucose_anhydrous_merck,other material
 12_trehalose_dihydrate_sigma,other material
@@ -146,9 +146,9 @@ spectrum_identity,material
 25i-nbome hcl (lot #n17-p11b),other material
 25n-nbome hcl (lot #n18-p16b),other material
 26_beta_propylene_glycol_scharlau_lf-785,organic matter
-27_mannitol_mb_lf-785,other material
+27_mannitol_mb_lf-785,organic matter
 28_xylitol_bdh_lf-785,other material
-29_d-sorbitol_sigma_lf-785,other material
+29_d-sorbitol_sigma_lf-785,organic matter
 2c-b bzp dihcl (lot #h-0416),other material
 2c-b hcl (lot #729.1b4.1),other material
 2c-c hcl (lot #2tdm-89-01 1st crop),other material
@@ -318,7 +318,7 @@ spectrum_identity,material
 88% vinyl chloride 12%vinylacetate copolymer,other plastic
 8_sucrose_bdh,other material
 90% vinyl chloride 10%vinylacetate copolymer,other plastic
-9_lactose_monohydrate_unilab,other material
+9_lactose_monohydrate_unilab,organic matter
 "a-834,735 (lot #rm-131001-05)",other material
 "a-836,339 (lot #n1p54emg)",other material
 a-pvp hcl (lot #n17-p29h),other material
@@ -365,7 +365,7 @@ acetaminophen (lot #39115),other material
 acetat,other plastic
 acetic annhydride,other material
 acetoacetanilide (lot #15531jh),other material
-acetone,other material
+acetone,organic matter
 acetonitrile,organic matter
 acetophenone,other material
 acetyl norfentanyl hcl   (lot #0450748-6),other material
@@ -650,7 +650,7 @@ algae_ref,organic matter
 algin,organic matter
 alginic acid  sodium salt,organic matter
 alginic acid sodium salt,other material
-alginic_acid_aldrich,other material
+alginic_acid_aldrich,organic matter
 alizarin 23600_532,other material
 alizarin 23600_785,other material
 alkyd varnish,polyesters
@@ -733,7 +733,7 @@ alpha-pvp hcl (lot #n17-p29g),other material
 alpha-pvt hcl (lot #rm-140331-01),other material
 alpha-pyrrolidinobutiophenone hcl (lot #alb225-2),other material
 alpha_propylene_glycol_psm,organic matter
-alphad lactose monohydrate__d120008__raman__532__0__unoriented__raman_data_processed__36149,mineral
+alphad lactose monohydrate__d120008__raman__532__0__unoriented__raman_data_processed__36149,organic matter
 alprazolam (lot #n1p26),other material
 also4(oh),mineral
 also4oh__r141118__raman__532__0__unoriented__raman_data_processed__38249,mineral
@@ -1216,12 +1216,12 @@ arsentsumebite__r110041__raman__780__0__unoriented__raman_data_processed__35365,
 arsenuranospathite,mineral
 arsenuranospathite__r100008__raman__532__0__unoriented__raman_data_processed__33575,mineral
 arsenuranospathite__r100008__raman__780__0__unoriented__raman_data_processed__33577,mineral
-artemisinin__d120011__raman__532__0__unoriented__raman_data_processed__36161,mineral
+artemisinin__d120011__raman__532__0__unoriented__raman_data_processed__36161,organic matter
 artenite,other material
-artesunate__d120001__raman__532__0__unoriented__raman_data_processed__36091,mineral
-artesunate__d120022__raman__532__0__unoriented__raman_data_processed__36045,mineral
-artesunate__d120023__raman__532__0__unoriented__raman_data_processed__36087,mineral
-artesunate__d120024__raman__532__0__unoriented__raman_data_processed__36056,mineral
+artesunate__d120001__raman__532__0__unoriented__raman_data_processed__36091,organic matter
+artesunate__d120022__raman__532__0__unoriented__raman_data_processed__36045,organic matter
+artesunate__d120023__raman__532__0__unoriented__raman_data_processed__36087,organic matter
+artesunate__d120024__raman__532__0__unoriented__raman_data_processed__36056,organic matter
 arthurite,mineral
 arthurite__r060235__raman__532__0__unoriented__raman_data_processed__33463,mineral
 artinite,mineral
@@ -1288,10 +1288,10 @@ asphalt (hasbeya; a. nissenbaum),other material
 "asphalt (nahal heimar, israel; a. nissenbaum)",other material
 aspirin,mineral
 aspirin (lot #bbl-4607),other material
-aspirin__d120010__raman__532__0__unoriented__raman_data_processed__36157,mineral
-aspirin__d120019__raman__532__0__unoriented__raman_data_processed__36064,mineral
-aspirin__d120020__raman__532__0__unoriented__raman_data_processed__36079,mineral
-aspirin__d120021__raman__532__0__unoriented__raman_data_processed__36062,mineral
+aspirin__d120010__raman__532__0__unoriented__raman_data_processed__36157,organic matter
+aspirin__d120019__raman__532__0__unoriented__raman_data_processed__36064,organic matter
+aspirin__d120020__raman__532__0__unoriented__raman_data_processed__36079,organic matter
+aspirin__d120021__raman__532__0__unoriented__raman_data_processed__36062,organic matter
 astrophyllite,mineral
 astrophyllite__r060103__raman__532__0__unoriented__raman_data_processed__32915,mineral
 astrophyllite__r060103__raman__780__0__unoriented__raman_data_processed__32917,mineral
@@ -1311,12 +1311,12 @@ atelisite-(y),mineral
 atencioite,mineral
 atencioite__r060893__raman__532__0__unoriented__raman_data_processed__38236,mineral
 atencioite__r060893__raman__780__0__unoriented__raman_data_processed__38238,mineral
-atenolol__d120017__raman__532__0__unoriented__raman_data_processed__36114,mineral
-atenolol__d120018__raman__532__0__unoriented__raman_data_processed__36078,mineral
+atenolol__d120017__raman__532__0__unoriented__raman_data_processed__36114,organic matter
+atenolol__d120018__raman__532__0__unoriented__raman_data_processed__36078,organic matter
 atmouspheric background,other material
 atomoxetine hcl (lot #u45vib182),other material
-atorvastatin__d120015__raman__532__0__unoriented__raman_data_processed__36070,mineral
-atorvastatin__d120016__raman__532__0__unoriented__raman_data_processed__36072,mineral
+atorvastatin__d120015__raman__532__0__unoriented__raman_data_processed__36070,organic matter
+atorvastatin__d120016__raman__532__0__unoriented__raman_data_processed__36072,organic matter
 atropine sulfate monohydrate (lot #24305mu),other material
 attikaite,mineral
 attikaite__r070217__raman__532__0__unoriented__raman_data_processed__19828,mineral
@@ -1749,7 +1749,7 @@ berzelianite__r110159__raman__532__0__unoriented__raman_data_processed__36684,mi
 berzeliite,mineral
 berzeliite__r061084__raman__532__0__unoriented__raman_data_processed__16057,mineral
 beta'-phenyl fentanyl (lot #0519541-4),other material
-beta-carotene,other material
+beta-carotene,organic matter
 beta-estradiol,other material
 beta-hydroxy fentanyl hcl (lot #0494095-19),other material
 beta-hydroxythiofentanyl hcl  (lot #rm-160417-01),other material
@@ -2260,10 +2260,10 @@ cacoxenite__r070141__raman__532__0__unoriented__raman_data_processed__19019,mine
 cadmium green 44510_532,other material
 cadmium green 44510_638,other material
 cadmium green 44510_785,other material
-cadmium red 21120_638,other material
+cadmium red 21120_638,mineral
 cadmium yellow 21010_532,other material
 cadmium yellow 21010_785,other material
-cadmium yellow;,other material
+cadmium yellow;,mineral
 cadmoindite,mineral
 cadmoindite__r060748__raman__532__0__unoriented__raman_data_processed__18780,mineral
 cadmoindite__r060748__raman__785__0__unoriented__raman_data_processed__30702,mineral
@@ -2275,7 +2275,7 @@ cafetite__r060872__raman__532__0__unoriented__raman_data_processed__14521,minera
 cafetite__r060872__raman__785__0__unoriented__raman_data_processed__13096,mineral
 caffeine,other material
 caffeine (lot #09905en),other material
-caffeine__d120006__raman__532__0__unoriented__raman_data_processed__36141,mineral
+caffeine__d120006__raman__532__0__unoriented__raman_data_processed__36141,organic matter
 cahnite,mineral
 cahnite__r070182__raman__532__0__unoriented__raman_data_processed__35638,mineral
 cahnite__r070182__raman__780__0__unoriented__raman_data_processed__35640,mineral
@@ -2441,8 +2441,8 @@ carpathite__r060660__raman__785__0__unoriented__raman_data_processed__11312,mine
 carpholite,mineral
 carpholite__r060608__raman__532__0__unoriented__raman_data_processed__11067,mineral
 carpholite__r060608__raman__780__0__unoriented__raman_data_processed__38541,mineral
-carrageenan,other material
-carrageenan_sigma,other material
+carrageenan,organic matter
+carrageenan_sigma,organic matter
 carraraite,mineral
 carraraite__r130410__raman__532__0__unoriented__raman_data_processed__37797,mineral
 carraraite__r130410__raman__780__0__unoriented__raman_data_processed__37881,mineral
@@ -2547,7 +2547,7 @@ cernyite__r070179__raman__532__0__unoriented__raman_data_processed__19024,minera
 cernyite__r070179__raman__785__0__unoriented__raman_data_processed__19026,mineral
 cerulean blue c0040_532,other material
 cerulean blue c0040_785,other material
-cerulean blue;,other material
+cerulean blue;,mineral
 ceruleite,mineral
 ceruleite__r060261__raman__532__0__unoriented__raman_data_processed__33969,mineral
 ceruleite__r060261__raman__780__0__unoriented__raman_data_processed__33971,mineral
@@ -2764,9 +2764,9 @@ chloritoid__r060292__raman__532__0__unoriented__raman_data_processed__34029,mine
 chloritoid__r060292__raman__780__0__unoriented__raman_data_processed__34031,mineral
 chlormayenite,mineral
 chlorodehydromethyltestosterone (lot #60303),other material
-chloroform,other material
+chloroform,organic matter
 chlorophoenicite,mineral
-chloroquine diphosphate__d120013__raman__532__0__unoriented__raman_data_processed__36174,mineral
+chloroquine diphosphate__d120013__raman__532__0__unoriented__raman_data_processed__36174,organic matter
 chloroxiphite,mineral
 chloroxiphite__r060267__raman__532__0__unoriented__raman_data_processed__33878,mineral
 chlorzoxazone (lot #0536690-1),other material
@@ -2796,7 +2796,7 @@ chromite,mineral
 chromite__r110059__raman__532__0__unoriented__raman_data_processed__35576,mineral
 chromite__r110060__raman__532__0__unoriented__raman_data_processed__35574,mineral
 chromite__r110060__raman__780__0__unoriented__raman_data_processed__35572,mineral
-chromium(iii) oxide;,other material
+chromium(iii) oxide;,mineral
 chrysoberyl,mineral
 chrysoberyl__r040073-1__infrared__infrared_data_processed__237,mineral
 chrysoberyl__r040073__raman__532__0__unoriented__raman_data_processed__15492,mineral
@@ -2969,10 +2969,10 @@ coalingite__r110197__raman__532__0__unoriented__raman_data_processed__36022,mine
 coalingite__r110197__raman__780__0__unoriented__raman_data_processed__36024,mineral
 cobalt aluminate c0953_532,other material
 cobalt aluminate c0953_785,other material
-cobalt blue;,other material
+cobalt blue;,mineral
 cobalt cerulean blue 45730_532,other material
 cobalt cerulean blue 45730_785,other material
-cobalt green;,other material
+cobalt green;,mineral
 cobalt titanate green 44100_532,other material
 cobalt titanate green 44100_638,other material
 cobalt titanate green 44100_785,other material
@@ -3012,8 +3012,8 @@ coesite__r070565__raman__780__0__unoriented__raman_data_processed__23130,mineral
 coffinite,mineral
 cohenite,mineral
 cohenite__r100076__raman__532__0__unoriented__raman_data_processed__34165,mineral
-colchicine__d120005__raman__532__0__unoriented__raman_data_processed__36137,mineral
-colchicine__d120025__raman__532__0__unoriented__raman_data_processed__36055,mineral
+colchicine__d120005__raman__532__0__unoriented__raman_data_processed__36137,organic matter
+colchicine__d120025__raman__532__0__unoriented__raman_data_processed__36055,organic matter
 colemanite,mineral
 colemanite__r050102-1__infrared__infrared_data_processed__242,mineral
 colemanite__r050102__raman__514__0__unoriented__raman_data_processed__10080,mineral
@@ -3364,7 +3364,7 @@ d-glutamic_acid_sigma,other material
 d-mannitol,other material
 d-methamphetamine hcl (lot #406d),other material
 d-propoxyphene hcl (lot #311-ww-179),other material
-d-sorbitol_sigma,other material
+d-sorbitol_sigma,organic matter
 d14 mg o11 s,mineral
 d2-10,other material
 d2-14-c,other material
@@ -4128,10 +4128,10 @@ eudidymite__r060063__raman__532__0__unoriented__raman_data_processed__27069,mine
 eudidymite__r060063__raman__780__0__unoriented__raman_data_processed__27067,mineral
 eudidymite__r060383__raman__532__0__unoriented__raman_data_processed__34812,mineral
 eudidymite__r060383__raman__780__0__unoriented__raman_data_processed__34814,mineral
-eudragit_100-55_evonik,other material
-eudragit_e_po_evonik,other material
-eudragit_l_100_evonik,other material
-eudragit_s_100_evonik,other material
+eudragit_100-55_evonik,polyacrylates
+eudragit_e_po_evonik,polymethacrylates
+eudragit_l_100_evonik,polymethacrylates
+eudragit_s_100_evonik,polymethacrylates
 eulytine,mineral
 eulytine__r060058__raman__532__0__unoriented__raman_data_processed__29477,mineral
 eulytine__r060058__raman__780__0__unoriented__raman_data_processed__29478,mineral
@@ -4359,7 +4359,7 @@ fettelite__r100124__raman__780__0__unoriented__raman_data_processed__34735,miner
 fettelite__r110042__raman__532__0__unoriented__raman_data_processed__35367,mineral
 fettelite__r110042__raman__780__0__unoriented__raman_data_processed__35369,mineral
 fexofenadine hcl (lot #c107.01),other material
-"fibers agave americana (dvira, israel)",other material
+"fibers agave americana (dvira, israel)",organic matter
 fibre acetate,other plastic
 fibre cocoanut,organic matter
 fibre cotton combers,organic matter
@@ -4746,17 +4746,17 @@ fur_yak,organic matter
 fur_yak_bleached,organic matter
 furanyl fentanyl hcl (lot #alb-288-12),other material
 furutobeite,mineral
-g38ia 1000 clay,other material
-g38ia 200 clay,other material
-g38ia 300 clay,other material
-g38ia 400 clay,other material
-g38ia 450 clay,other material
-g38ia 500 clay,other material
-g38ia 600 clay,other material
-g38ia 700 clay,other material
-g38ia 800 clay,other material
-g38ia 900 clay,other material
-g38ia unheated clay,other material
+g38ia 1000 clay,mineral
+g38ia 200 clay,mineral
+g38ia 300 clay,mineral
+g38ia 400 clay,mineral
+g38ia 450 clay,mineral
+g38ia 500 clay,mineral
+g38ia 600 clay,mineral
+g38ia 700 clay,mineral
+g38ia 800 clay,mineral
+g38ia 900 clay,mineral
+g38ia unheated clay,mineral
 ga2 o3,mineral
 gabapentin (lot #p500049),other material
 gabbro-i11-kbr,other material
@@ -4924,7 +4924,7 @@ gladiusite,mineral
 glass altered surface roman (tel dor) 3,other material
 "glass beads, acid washed, 150-212 microns",other material
 glass roman (tel dor) 1,other material
-glass wool,other material
+glass wool,mineral
 glass#4-quartz,other material
 glass-(ce),mineral
 glass-(dy),mineral
@@ -4992,12 +4992,12 @@ glucine,mineral
 glucine__r070050__raman__532__0__unoriented__raman_data_processed__17176,mineral
 "glucoronic acid (4 cm-1, 256, medium, 400 mw)",other material
 glucose_anhydrous_merck,other material
-glucose_monohydrate_analar,other material
+glucose_monohydrate_analar,organic matter
 glushinskite,mineral
 glushinskite__r060318__raman__532__0__unoriented__raman_data_processed__8658,mineral
 glutaric acid,organic matter
 glutinleim - animal glue,other material
-glycine_alpha_form_bdh,other material
+glycine_alpha_form_bdh,organic matter
 gmelinite-ca,mineral
 gmelinite-na,mineral
 gmeliniteca__r061130__raman__532__0__unoriented__raman_data_processed__16744,mineral
@@ -6331,12 +6331,12 @@ l-ephedrine hcl (lot #126h3651),other material
 l-ephedrine levulinate (lot #8/90),other material
 l-glutamic_acid_sigma,other material
 l-glutamine (lot #slbs8600),other material
-l-glutamine_bdh,other material
+l-glutamine_bdh,organic matter
 l-histidine,other material
 l-isoleucine (lot #026k0176),other material
 l-methamphetamine hcl (lot #std 570.1),other material
-l-tryptophan_bdh,other material
-l-tryptophan_sigma,other material
+l-tryptophan_bdh,organic matter
+l-tryptophan_sigma,organic matter
 laachite,mineral
 labradorite-wards-45-v-1000-13-kbr,other material
 labradorite__r050104__raman__532__0__unoriented__raman_data_processed__27007,mineral
@@ -6354,7 +6354,7 @@ labuntsovitemn__r110169__raman__780__0__unoriented__raman_data_processed__35783,
 lac dye 36020_638,other material
 "lactose  (4 cm-1, 256, medium, 400 mw)",other material
 lactose (anhydrous),other material
-lactose_monohydrate_unilab,other material
+lactose_monohydrate_unilab,organic matter
 lahmian medium acrylic paint,polyacrylates
 laihunite,mineral
 laihunite__r110051__raman__532__0__unoriented__raman_data_processed__35924,mineral
@@ -6467,11 +6467,11 @@ lazurite__r040023__raman__532__0__unoriented__raman_data_processed__26092,minera
 lazurite__r040023__raman__780__0__unoriented__raman_data_processed__29937,mineral
 ldpe,poly(ethylene)
 lead,mineral
-lead tin yellow (type i);,other material
-lead tin yellow (type ii);,other material
-lead tin yellow i 10100_532,other material
-lead tin yellow i 10100_638,other material
-lead tin yellow i 10100_785,other material
+lead tin yellow (type i);,mineral
+lead tin yellow (type ii);,mineral
+lead tin yellow i 10100_532,mineral
+lead tin yellow i 10100_638,mineral
+lead tin yellow i 10100_785,mineral
 lead tin yellow ii0120_532,other material
 lead tin yellow ii0120_638,other material
 lead tin yellow ii0120_785,other material
@@ -6627,7 +6627,7 @@ lisdexamfetamine dimesylate (lot #2001h),other material
 liskeardite,mineral
 liskeardite__r060768__raman__532__0__unoriented__raman_data_processed__12688,mineral
 litharge,mineral
-litharge;,other material
+litharge;,mineral
 litharge__r060959__raman__532__0__unoriented__raman_data_processed__13392,mineral
 litharge__r060959__raman__785__0__unoriented__raman_data_processed__19649,mineral
 lithiomarsturite,mineral
@@ -6829,7 +6829,7 @@ magnesium_carbonate_heavy_mb,other material
 magnesium_carbonate_heavy_ramprie_laboratories,other material
 magnesium_carbonate_light_pharm_sales_and_marketing,other material
 magnesium_stearate_bdh,other material
-magnesiumstearate__d120003__raman__532__0__unoriented__raman_data_processed__36126,mineral
+magnesiumstearate__d120003__raman__532__0__unoriented__raman_data_processed__36126,organic matter
 magnetite,mineral
 magnetite__r060191__raman__532__0__unoriented__raman_data_processed__33247,mineral
 magnetite__r060222__raman__532__0__unoriented__raman_data_processed__33396,mineral
@@ -6912,7 +6912,7 @@ manjiroite__r060379__raman__532__0__unoriented__raman_data_processed__34760,mine
 mannardite,mineral
 mannardite__r060966__raman__532__0__unoriented__raman_data_processed__17811,mineral
 mannitol (lot #5438),other material
-mannitol_mb,other material
+mannitol_mb,organic matter
 manot control cave wall 1a 3hr 400c 2 grind 3,other material
 mansfieldite,mineral
 mansfieldite__r060409__raman__532__0__unoriented__raman_data_processed__34869,mineral
@@ -6978,9 +6978,9 @@ marokite__r060829__raman__532__0__unoriented__raman_data_processed__14531,minera
 marokite__r060829__raman__785__0__unoriented__raman_data_processed__12867,mineral
 marokite__r070275__raman__532__0__unoriented__raman_data_processed__25736,mineral
 marokite__r070275__raman__785__0__unoriented__raman_data_processed__20387,mineral
-mars orange;,other material
-mars red;,other material
-mars yellow;,other material
+mars orange;,mineral
+mars red;,mineral
+mars yellow;,mineral
 marshite,mineral
 marshite__r100001__raman__532__0__unoriented__raman_data_processed__33515,mineral
 marshite__r100001__raman__780__0__unoriented__raman_data_processed__33520,mineral
@@ -6999,7 +6999,7 @@ massicot,mineral
 massicot 43010_532,other material
 massicot 43010_638,other material
 massicot 43010_785,other material
-massicot;,other material
+massicot;,mineral
 massicot__r060454__raman__532__0__unoriented__raman_data_processed__10004,mineral
 mastix - mastic,other material
 masutomilite,mineral
@@ -7794,10 +7794,10 @@ namuwite,mineral
 nandrolone decanoate (lot #b1314),other material
 nandrolone phenylpropionate (lot #g647),other material
 nandrolone undecanoate (lot #n11-p26),other material
-naples yellow 10130_532,other material
-naples yellow 10130_638,other material
-naples yellow 10130_785,other material
-naples yellow;,other material
+naples yellow 10130_532,mineral
+naples yellow 10130_638,mineral
+naples yellow 10130_785,mineral
+naples yellow;,mineral
 naproxen (lot #036k1239),other material
 naproxen sodium,other material
 narsarsukite,mineral
@@ -8184,11 +8184,11 @@ orientite__r060936__raman__785__0__unoriented__raman_data_processed__13206,miner
 orlandiite,mineral
 orlandiite__r100122__raman__532__0__unoriented__raman_data_processed__34516,mineral
 orlandiite__r100122__raman__780__0__unoriented__raman_data_processed__34518,mineral
-orpiment,other material
+orpiment,mineral
 orpiment 10700_532,other material
 orpiment 10700_638,other material
 orpiment 10700_785,other material
-orpiment;,other material
+orpiment;,mineral
 orpiment__r060105__raman__532__0__unoriented__raman_data_processed__32919,mineral
 orpiment__r060105__raman__780__0__unoriented__raman_data_processed__32921,mineral
 orpiment__r060116__raman__532__0__unoriented__raman_data_processed__32974,mineral
@@ -8328,7 +8328,7 @@ parabutlerite__r070547__raman__532__0__unoriented__raman_data_processed__22689,m
 parabutlerite__r070547__raman__785__0__unoriented__raman_data_processed__22687,mineral
 parabutlerite__r110161__raman__532__0__unoriented__raman_data_processed__35791,mineral
 parabutlerite__r110161__raman__780__0__unoriented__raman_data_processed__35795,mineral
-paracetamol__d120007__raman__532__0__unoriented__raman_data_processed__36145,other material
+paracetamol__d120007__raman__532__0__unoriented__raman_data_processed__36145,organic matter
 paracoquimbite,mineral
 paracoquimbite__r050351__raman__532__0__unoriented__raman_data_processed__29392,mineral
 paracoquimbite__r050351__raman__780__0__unoriented__raman_data_processed__29394,mineral
@@ -8366,7 +8366,7 @@ paramontroseite__r050391__raman__532__0__unoriented__raman_data_processed__20715
 parapierrotite,mineral
 parapierrotite__r060397__raman__532__0__unoriented__raman_data_processed__34847,mineral
 parapierrotite__r060397__raman__780__0__unoriented__raman_data_processed__34849,mineral
-parareal;,other material
+parareal;,mineral
 pararealgar,mineral
 pararealgar__r140447__raman__532__0__unoriented__raman_data_processed__38913,mineral
 pararealgar__r140447__raman__780__0__unoriented__raman_data_processed__38915,mineral
@@ -8857,10 +8857,10 @@ plancheite,mineral
 plancheite__r070233__raman__532__0__unoriented__raman_data_processed__36464,mineral
 planerite,mineral
 planerite__r080123__raman__532__0__unoriented__raman_data_processed__29949,mineral
-plasdone_k12_isp,other material
-plasdone_k25_isp,other material
-plasdone_k29_32_isp,other material
-plasdone_k90_isp,other material
+plasdone_k12_isp,poly(vinyl pyrrolidone)
+plasdone_k25_isp,poly(vinyl pyrrolidone)
+plasdone_k29_32_isp,poly(vinyl pyrrolidone)
+plasdone_k90_isp,poly(vinyl pyrrolidone)
 plasteur pipette glass,other material
 plastic,other plastic
 plastic_background,other plastic
@@ -9155,16 +9155,16 @@ poly(octyl vinyl ether),poly(octyl vinyl ether)
 poly(octylethylene),poly(octylethylene)
 poly(oxymethylene-oxyethylene),poly(oxymethylene-oxyethylene)
 poly(oxymethylene-oxytetramethylene),poly(oxymethylene-oxytetramethylene)
-poly(p phenylene ether sulphone),other plastic
+poly(p phenylene ether sulphone),polyethersulfones
 poly(p-pentamethylenedibenzoic anhydride),poly(p-pentamethylenedibenzoic anhydride)
-poly(p-phenylene ether sulphone),other plastic
+poly(p-phenylene ether sulphone),polyethersulfones
 poly(p-phenylene oxide),poly(p-phenylene oxide)
 poly(p-phenylene terephthalamide) (Kevlar),poly(p-phenylene terephthalamide) (Kevlar)
 poly(p-phenylene vinylene),poly(p-phenylene vinylene)
 poly(p-phenylene),poly(p-phenylene)
 poly(p-tetramethylenedibenzoic anhydride),poly(p-tetramethylenedibenzoic anhydride)
 poly(p-xylene),poly(p-xylene)
-poly(p_phenylene_ether_sulphone),other plastic
+poly(p_phenylene_ether_sulphone),polyethersulfones
 poly(pentylethylene),poly(pentylethylene)
 poly(phenyl methacrylate),poly(phenyl methacrylate)
 poly(phenylene sulfide),other plastic
@@ -9361,8 +9361,8 @@ polyhalite__r070209__raman__532__0__unoriented__raman_data_processed__20136,mine
 polyhalite__r070209__raman__785__0__unoriented__raman_data_processed__20138,mineral
 polyhydroxyalkanoate (pha),polyhydroxyalkanoate (pha)
 polyhydroxybutyrate,polyesters
-polyhydroxybutyric acid,other plastic
-polyhydroxybutyric_acid,other plastic
+polyhydroxybutyric acid,polyesters
+polyhydroxybutyric_acid,polyesters
 polyimide,polyimides
 polyimide_ref,polyimides
 polyimides,polyimides
@@ -9761,7 +9761,7 @@ pyrargyrite__r050318_c__raman__785__0__unoriented__raman_data_processed__10587,m
 pyrene,organic matter
 pyrex-1-9,other plastic
 pyridoxine hcl (lot #30h0244),other material
-pyrimethamine__d120004__raman__532__0__unoriented__raman_data_processed__36133,mineral
+pyrimethamine__d120004__raman__532__0__unoriented__raman_data_processed__36133,organic matter
 pyrite,mineral
 pyrite (wards),other material
 pyrite__r050070-1__infrared__infrared_data_processed__341,mineral
@@ -9985,7 +9985,7 @@ realgar,mineral
 realgar 10800_532,other material
 realgar 10800_638,other material
 realgar 10800_785,other material
-realgar;,other material
+realgar;,mineral
 realgar__r060106__raman__532__0__unoriented__raman_data_processed__32923,mineral
 realgar__r060106__raman__780__0__unoriented__raman_data_processed__32925,mineral
 realgar__r060107__raman__532__0__unoriented__raman_data_processed__33018,mineral
@@ -10000,11 +10000,11 @@ recycled polyester_x_x,polyesters
 red lead 42500_532,other material
 red lead 42500_638,other material
 red lead 42500_785,other material
-red lead;,other material
+red lead;,mineral
 red ochre 11174_532,other material
 red ochre 11174_785,other material
 red ochre from grinding stone grid 38,other material
-red ochre;,other material
+red ochre;,mineral
 reddingite,mineral
 reddingite__r060701__raman__532__0__unoriented__raman_data_processed__30381,mineral
 reddingite__r090058__raman__532__0__unoriented__raman_data_processed__33255,mineral
@@ -10775,7 +10775,7 @@ silica (phytoliths triticum aestivum wet ashed),other material
 silica gel lab,other material
 silicate,other material
 silicate with moisture,other material
-silicate_inorganic,other material
+silicate_inorganic,mineral
 siliceous aggregates (kesw1 outer layer),other material
 silicon,mineral
 silicon (man-made),mineral
@@ -11043,7 +11043,7 @@ stannite__r050187__raman__514__0__unoriented__raman_data_processed__5989,mineral
 stannite__r050187__raman__532__0__unoriented__raman_data_processed__30073,mineral
 stannite__r050187__raman__780__0__unoriented__raman_data_processed__30075,mineral
 starch,other material
-starch_prolabo,other material
+starch_prolabo,organic matter
 starkeyite,mineral
 starkeyite__r060321__raman__532__0__unoriented__raman_data_processed__34108,mineral
 starkeyite__r060321__raman__780__0__unoriented__raman_data_processed__34110,mineral
@@ -11273,7 +11273,7 @@ sugilite,mineral
 sugilite__r070623__raman__532__0__unoriented__raman_data_processed__23423,mineral
 sugilite__r070623__raman__780__0__unoriented__raman_data_processed__23425,mineral
 sugilite__r070684__raman__532__0__unoriented__raman_data_processed__24084,mineral
-sulfadoxine__d120002__raman__532__0__unoriented__raman_data_processed__36122,mineral
+sulfadoxine__d120002__raman__532__0__unoriented__raman_data_processed__36122,organic matter
 sulfur,other material
 sulphohalite,mineral
 sulphohalite__r050479-1__infrared__infrared_data_processed__1147,mineral
@@ -12311,10 +12311,10 @@ vermiculite,mineral
 "vermiculite (xinyi, jiangshu province, china)",mineral
 vermiculite__r050490-1__infrared__infrared_data_processed__945,mineral
 vermiculite__r050490__raman__532__0__unoriented__raman_data_processed__31642,mineral
-vermilio;,other material
-vermilion 10610_532,other material
-vermilion 10610_638,other material
-vermilion 10610_785,other material
+vermilio;,mineral
+vermilion 10610_532,mineral
+vermilion 10610_638,mineral
+vermilion 10610_785,mineral
 vernadite,mineral
 vernadite__r080100__raman__532__0__unoriented__raman_data_processed__30225,mineral
 vertumnite,mineral
@@ -12373,7 +12373,7 @@ violarite,mineral
 violarite__r060846__raman__532__0__unoriented__raman_data_processed__18677,mineral
 violarite__r060846__raman__785__0__unoriented__raman_data_processed__12964,mineral
 viridian 44250_532,other material
-viridian;,other material
+viridian;,mineral
 viscose,organic matter
 viseite__r060544__raman__532__0__unoriented__raman_data_processed__10381,mineral
 vishnevite,mineral
@@ -12550,7 +12550,7 @@ wermlandite__r100052__raman__780__0__unoriented__raman_data_processed__33914,min
 wesselsite,mineral
 wesselsite__r120019__raman__532__0__unoriented__raman_data_processed__36346,mineral
 westerveldite,mineral
-wheat starch__d120009__raman__532__0__unoriented__raman_data_processed__36153,mineral
+wheat starch__d120009__raman__532__0__unoriented__raman_data_processed__36153,organic matter
 wheatleyite,mineral
 whelanite,mineral
 whelanite__r050323__raman__532__0__unoriented__raman_data_processed__38340,mineral
@@ -12839,7 +12839,7 @@ zigrasite__r120143__raman__532__0__unoriented__raman_data_processed__37143,miner
 zigrasite__r120143__raman__780__0__unoriented__raman_data_processed__37145,mineral
 zinc,mineral
 zinc white 46300_532,other material
-zinc white;,other material
+zinc white;,mineral
 zinc yellow;,other material
 zincite,mineral
 zincite__r050419-1__infrared__infrared_data_processed__757,mineral
@@ -17609,45 +17609,45 @@ barchrom,other material
 barytes,other material
 berberin,other material
 bonewhit,other material
-cadsulfi,other material
-cerulblu,other material
+cadsulfi,mineral
+cerulblu,mineral
 chalk,other material
 chromdep,other material
-chromoxi,other material
+chromoxi,mineral
 chromyel,other material
 chromyor,other material
-cobaltbl,other material
-cobaltgr,other material
+cobaltbl,mineral
+cobaltgr,mineral
 cobaltyl,other material
 egyblue,other material
 emeraldg,other material
 indianyl,other material
 ivoryblk,other material
 lampblak,other material
-leadtin1,other material
-leadtin2,other material
+leadtin1,mineral
+leadtin2,mineral
 leadwhit,other material
 lithopon,other material
 malachit,other material
-marsoran,other material
-marsred,other material
-marsyell,other material
-naplesyl,other material
-parareal,other material
+marsoran,mineral
+marsred,mineral
+marsyell,mineral
+naplesyl,mineral
+parareal,mineral
 prusblue,other material
 purpurin,other material
-redlead,other material
-redochre,other material
+redlead,mineral
+redochre,mineral
 scheeles,other material
 stronyel,other material
 terrvert,other material
 verdigr1,other material
 verdigr2,other material
 verdiraw,other material
-vermilio,other material
-viridian,other material
+vermilio,mineral
+viridian,mineral
 yellochr,other material
-zincwhit,other material
+zincwhit,mineral
 zincyell,other material
 ind_1_1_inye_guma_comcanvas_785_5p_2a_02,other material
 ind_inye_10_pbwhi_guma_comcanvas_785_5p_2a_03 (1),other material

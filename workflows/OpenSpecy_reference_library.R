@@ -83,6 +83,14 @@ admitted <- manifest[state == "admitted"]
 if (!nrow(admitted) || !identical(admitted$output_path, intake$files)) {
   stop("Intake validation and admitted manifest order differ", call. = FALSE)
 }
+search_input_index_path <- Sys.getenv("OPENSPECY_REFERENCE_SEARCH_INPUT_INDEX", unset = "")
+if (nzchar(search_input_index_path)) {
+  search_index_checksum <- .reference_sha256(search_input_index_path)
+  search_inputs <- .reference_read_search_input_index(search_input_index_path, admitted)
+} else {
+  search_input_index_path <- NULL
+  search_inputs <- list()
+}
 dataset_metadata <- reference_dataset_metadata(
   admitted = admitted,
   dictionary_path = file.path(
@@ -134,7 +142,8 @@ contract <- reference_freeze_overhaul_contract(
   output_dir = output_dir,
   package_dir = package_dir,
   comparator_dir = comparator_dir,
-  probe_evidence_path = probe_evidence_path
+  probe_evidence_path = probe_evidence_path,
+  search_input_index_path = search_input_index_path
 )
 
 message("OpenSpecy staged reference-library overhaul")
@@ -146,6 +155,12 @@ message("  Canonical library names: ", nrow(dataset_metadata),
 message("  Output root: ", output_dir)
 message("  Previous-library comparator: ", comparator_dir)
 message("  Frozen contract: ", contract$signature)
+if (!is.null(search_input_index_path)) {
+  if (!identical(.reference_sha256(search_input_index_path), search_index_checksum)) {
+    stop("Search input index changed before the dataset stage", call. = FALSE)
+  }
+  message("  Dataset search inputs with coverage or ordinate corrections: ", length(search_inputs))
+}
 message("  Checkpoint reuse: enabled per dataset")
 message("  Source-local correlation deduplication: strict > 0.99")
 message("  Correlation cache: bounded blocks (no full square allocation)")
@@ -191,7 +206,8 @@ for (i in seq_len(nrow(admitted))) {
       match(admitted$slug[[i]], slug), spectra
     ],
     dataset_metadata = dataset_metadata[slug == admitted$slug[[i]]],
-    progress = TRUE
+    progress = TRUE,
+    search_input = search_inputs[[admitted$slug[[i]]]]
   )
   gc(verbose = FALSE, full = TRUE)
 }
@@ -201,7 +217,8 @@ dataset_manifests <- lapply(seq_len(nrow(admitted)), function(i) {
   reference_read_dataset_manifest(
     input_path = admitted$output_path[[i]],
     slug = admitted$slug[[i]],
-    verify_hashes = TRUE
+    verify_hashes = TRUE,
+    search_input = search_inputs[[admitted$slug[[i]]]]
   )
 })
 

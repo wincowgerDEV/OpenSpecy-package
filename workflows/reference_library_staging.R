@@ -46,6 +46,10 @@
 
 .reference_metadata_rule_version <- "canonical_dataset_metadata_v1"
 .reference_metadata_target_columns <- c("library_name", "spectrum_origin")
+.reference_native_intensity_sources <- c(
+  usgs_v7 = "USGS v7",
+  legacy_ftir_nist_jdx = "The NIST Chemistry WebBook FTIR subset"
+)
 
 reference_dataset_metadata <- function(admitted, dictionary_path) {
   required <- c("slug", "origin")
@@ -131,6 +135,24 @@ reference_dataset_metadata <- function(admitted, dictionary_path) {
   invisible(TRUE)
 }
 
+.reference_dataset_keys <- function(metadata, source_slug) {
+  # A separate dataset build has an authoritative manifest slug. Its source
+  # metadata may still carry the publisher's own dataset name.
+  if (!is.null(source_slug)) {
+    if (!is.character(source_slug) || length(source_slug) != 1L ||
+        is.na(source_slug) || !nzchar(source_slug)) {
+      stop("Canonical metadata requires one nonblank source slug",
+           call. = FALSE)
+    }
+    return(rep(source_slug, nrow(metadata)))
+  }
+  if (!"source_dataset" %in% names(metadata)) {
+    stop("A source slug is required when source_dataset is absent",
+         call. = FALSE)
+  }
+  as.character(metadata$source_dataset)
+}
+
 reference_apply_dataset_metadata <- function(object, dataset_metadata,
                                              source_slug = NULL,
                                              block_size = 100000L) {
@@ -147,16 +169,7 @@ reference_apply_dataset_metadata <- function(object, dataset_metadata,
     metadata <- data.table::as.data.table(metadata)
     object$metadata <- metadata
   }
-  if ("source_dataset" %in% names(metadata)) {
-    source_dataset <- as.character(metadata$source_dataset)
-  } else {
-    if (!is.character(source_slug) || length(source_slug) != 1L ||
-        is.na(source_slug) || !nzchar(source_slug)) {
-      stop("A source slug is required when source_dataset is absent",
-           call. = FALSE)
-    }
-    source_dataset <- rep(source_slug, nrow(metadata))
-  }
+  source_dataset <- .reference_dataset_keys(metadata, source_slug)
   if (anyNA(source_dataset) || any(!nzchar(source_dataset))) {
     stop("Canonical metadata requires nonblank source_dataset values",
          call. = FALSE)
@@ -242,9 +255,7 @@ reference_validate_dataset_metadata_values <- function(object,
     stop("Canonical metadata fields are missing, blank, or invalid",
          call. = FALSE)
   }
-  source_dataset <- if ("source_dataset" %in% names(metadata)) {
-    as.character(metadata$source_dataset)
-  } else rep(source_slug, nrow(metadata))
+  source_dataset <- .reference_dataset_keys(metadata, source_slug)
   map_index <- match(source_dataset, as.character(dataset_metadata$slug))
   expected_library <- as.character(dataset_metadata$library_name[map_index])
   expected_origin <- as.character(dataset_metadata$spectrum_origin[map_index])
@@ -274,8 +285,102 @@ reference_validate_dataset_metadata_values <- function(object,
   invisible(TRUE)
 }
 
+.reference_material_decisions <- function(workflow_data, slug) {
+  path <- file.path(workflow_data, "reference_material_decisions.csv")
+  if (!file.exists(path)) return(NULL)
+  rules <- data.table::fread(path, encoding = "UTF-8")
+  required <- c("source_dataset", "spectrum_type", "source_sample_name",
+                "spectrum_identity", "assigned_class", "decision")
+  if (!all(required %in% names(rules)) ||
+      any(vapply(rules[, ..required], function(values) {
+        anyNA(values) || any(!nzchar(values))
+      }, logical(1L))) ||
+      anyDuplicated(rules[, .(source_dataset, spectrum_type, source_sample_name)]) ||
+      !all(rules$spectrum_type %in% c("ftir", "raman")) ||
+      !all(rules$decision %in% c("source_identity", "spectral_similarity")) ||
+      any(rules$decision == "spectral_similarity" &
+          !rules$assigned_class %in% c("organic matter", "mineral"))) {
+    stop("Source material decisions have invalid keys or assignments",
+         call. = FALSE)
+  }
+  scoped <- rules[source_dataset == slug]
+  if (!nrow(scoped)) return(NULL)
+  groups <- data.table::fread(
+    file.path(workflow_data, "material_group_reference.csv"),
+    encoding = "UTF-8"
+  )
+  routes <- match(scoped$assigned_class, groups$material_class)
+  if (anyNA(routes) || anyDuplicated(groups$material_class) ||
+      anyNA(groups$material_group[routes]) ||
+      any(groups$material_group[routes] == "generic") ||
+      !all(groups$material_type[routes] %in% c("plastic", "not plastic"))) {
+    stop("Source material decisions require canonical material routes",
+         call. = FALSE)
+  }
+  scoped[, `:=`(assigned_type = groups$material_type[routes],
+                assigned_group = groups$material_group[routes])]
+  data.table::setorder(scoped, spectrum_type, source_sample_name)
+  scoped
+}
+
+.reference_apply_material_decisions <- function(object, rules) {
+  metadata <- object$metadata
+  fields <- c("material", "material_class", "material_type", "material_group")
+  if (!all(c(fields, "sample_name", "spectrum_identity") %in% names(metadata)) ||
+      !identical(as.character(metadata$sample_name), colnames(object$spectra)) ||
+      anyDuplicated(metadata$sample_name)) {
+    stop("Material decisions require aligned source-local recipe metadata",
+         call. = FALSE)
+  }
+  if ("reference_prior_content_id" %in% names(metadata)) {
+    matched <- match(metadata$reference_prior_content_id, rules$source_sample_name)
+    unmatched <- is.na(matched)
+    matched[unmatched] <- match(metadata$sample_name[unmatched], rules$source_sample_name)
+    rows <- which(!is.na(matched))
+    retained <- matched[rows]
+  } else {
+    locations <- match(rules$source_sample_name, metadata$sample_name)
+    retained <- which(!is.na(locations))
+    rows <- locations[retained]
+  }
+  labels <- trimws(tolower(as.character(metadata$spectrum_identity[rows])))
+  expected <- trimws(tolower(rules$spectrum_identity[retained]))
+  if (!identical(labels, expected)) {
+    stop("Source material decision disagrees with a retained spectrum identity",
+         call. = FALSE)
+  }
+  prior <- as.character(metadata$material_class[rows])
+  verified <- rules$decision[retained] == "source_identity"
+  generic <- !is.na(prior) & prior == "other material"
+  apply_rule <- verified | generic
+  promotion_rows <- rows[apply_rule]
+  selected <- retained[apply_rule]
+  values <- list(rules$assigned_class[selected], rules$assigned_class[selected],
+                 rules$assigned_type[selected], rules$assigned_group[selected])
+  changed <- Reduce(`|`, Map(function(column, expected) {
+    existing <- as.character(metadata[[column]][promotion_rows])
+    is.na(existing) | existing != expected
+  }, fields, values))
+  for (i in seq_along(fields)) {
+    data.table::set(metadata, i = promotion_rows[changed], j = fields[i],
+                    value = values[[i]][changed])
+  }
+  list(
+    object = object,
+    rules = nrow(rules),
+    matched = length(unique(retained)),
+    changed = sum(changed),
+    preserved_specific = sum(!verified & !generic &
+                               prior != rules$assigned_class[retained],
+                             na.rm = TRUE),
+    remaining_generic = sum(metadata$material_class == "other material",
+                            na.rm = TRUE)
+  )
+}
+
 .reference_recipe_types <- function(path, recipe, release_dir,
-                                    dataset_metadata, source_slug) {
+                                    dataset_metadata, source_slug,
+                                    material_decisions = NULL) {
   promote <- .reference_internal(".lib_promote_rds")
   object <- .reference_read_rds(path)
   if (!is.list(object) || !length(object) ||
@@ -302,9 +407,18 @@ reference_validate_dataset_metadata_values <- function(object,
       stop("Recipe/type artifact has inconsistent spectrum_type: ",
            recipe, "/", type, call. = FALSE)
     }
+    decisions <- NULL
+    if (!is.null(material_decisions)) {
+      applicable <- material_decisions[spectrum_type == type_key]
+      if (nrow(applicable)) {
+        decisions <- .reference_apply_material_decisions(object[[type]],
+                                                         applicable)
+        object[[type]] <- decisions$object
+      }
+    }
     target <- file.path(release_dir, paste0(recipe, "_", type_key, ".rds"))
     promoted <- promote(object[[type]], target)
-    data.table::data.table(
+    row <- data.table::data.table(
       recipe = recipe,
       spectrum_type = type_key,
       spectra = as.integer(ncol(object[[type]]$spectra)),
@@ -320,10 +434,79 @@ reference_validate_dataset_metadata_values <- function(object,
       metadata_largest_block = normalized$telemetry$largest_block,
       metadata_full_copy = normalized$telemetry$metadata_full_copy
     )
+    if (!is.null(decisions)) {
+      row[, `:=`(material_decisions = decisions$rules,
+                material_decisions_matched = decisions$matched,
+                material_decisions_changed = decisions$changed,
+                material_specific_labels_preserved = decisions$preserved_specific,
+                material_generic_remaining = decisions$remaining_generic)]
+    }
+    row
   })
   rm(object)
   gc(verbose = FALSE, full = TRUE)
   data.table::rbindlist(rows, fill = TRUE)
+}
+
+.reference_validate_search_input <- function(search_input, slug, input_path,
+                                             source_checksum, source_spectra,
+                                             verify_hashes = TRUE) {
+  text_fields <- c("slug", "native_path", "native_checksum", "path", "checksum",
+                   "ledger_path", "ledger_sha256")
+  count_fields <- c("native_records", "eligible_records", "unit_changed",
+                    "unit_changed_retained")
+  one_text <- function(x) is.character(x) && length(x) == 1L && !is.na(x) && nzchar(x)
+  one_count <- function(x) {
+    is.numeric(x) && length(x) == 1L && is.finite(x) && x >= 0 && x == floor(x)
+  }
+  if (!is.list(search_input) ||
+      !all(vapply(search_input[text_fields], one_text, logical(1L))) ||
+      !all(vapply(search_input[count_fields], one_count, logical(1L)))) {
+    stop("Prepared search input is malformed: ", slug, call. = FALSE)
+  }
+  original_path <- normalizePath(input_path, winslash = "/", mustWork = TRUE)
+  native_path <- normalizePath(search_input$native_path, winslash = "/", mustWork = TRUE)
+  removed <- search_input$native_records - search_input$eligible_records
+  if (!identical(search_input$slug, slug) || !identical(native_path, original_path) ||
+      basename(search_input$path) != "CleanedOS_search_input.rds" ||
+      basename(dirname(search_input$path)) != "Processed" ||
+      !isTRUE(search_input$minimum_contiguous_cm == 800) ||
+      search_input$eligible_records < 1L || removed < 0 ||
+      search_input$unit_changed > search_input$native_records ||
+      search_input$unit_changed_retained > search_input$unit_changed ||
+      search_input$unit_changed_retained > search_input$eligible_records ||
+      search_input$unit_changed - search_input$unit_changed_retained > removed ||
+      !identical(search_input$native_checksum, source_checksum) ||
+      (!is.null(source_spectra) && !isTRUE(search_input$native_records == source_spectra))) {
+    stop("Prepared search input differs from its admitted source: ", slug, call. = FALSE)
+  }
+  paths <- c(search_input$path, search_input$ledger_path)
+  checksums <- c(search_input$checksum, search_input$ledger_sha256)
+  quarantine <- search_input$coverage_quarantine
+  if (removed > 0) {
+    if (!is.list(quarantine) || !one_text(quarantine$path) ||
+        !one_text(quarantine$checksum) || !isTRUE(quarantine$removals == removed)) {
+      stop("Prepared search input lacks balanced coverage quarantine: ", slug, call. = FALSE)
+    }
+    paths <- c(paths, quarantine$path)
+    checksums <- c(checksums, quarantine$checksum)
+  } else if (!is.null(quarantine)) {
+    stop("Unexpected coverage quarantine for prepared search input: ", slug, call. = FALSE)
+  }
+  if (any(!file.exists(paths)) || any(!grepl("^[0-9a-f]{64}$", checksums)) ||
+      (isTRUE(verify_hashes) &&
+       !identical(unname(vapply(paths, .reference_sha256, character(1L))), checksums))) {
+    stop("Prepared search input files or checksums differ: ", slug, call. = FALSE)
+  }
+  mapped <- search_input$mapped_exclusion_ids
+  if (!is.null(mapped) &&
+      (!is.character(mapped) || anyNA(mapped) || anyDuplicated(mapped) ||
+       any(!grepl("^[0-9a-f]{32}$", mapped)) ||
+       !one_text(search_input$known_bad_sha256) ||
+       !grepl("^[0-9a-f]{64}$", search_input$known_bad_sha256))) {
+    stop("Prepared search input has invalid curated exclusion mappings: ", slug, call. = FALSE)
+  }
+  invisible(TRUE)
 }
 
 reference_build_dataset <- function(input_path, slug, workflow_data,
@@ -331,7 +514,8 @@ reference_build_dataset <- function(input_path, slug, workflow_data,
                                     source_checksum = NULL,
                                     source_spectra = NULL,
                                     dataset_metadata,
-                                    progress = TRUE) {
+                                    progress = TRUE,
+                                    search_input = NULL) {
   if (!is.character(input_path) || length(input_path) != 1L ||
       !file.exists(input_path) || basename(input_path) != "CleanedOS_raw.rds" ||
       basename(dirname(input_path)) != "Processed") {
@@ -365,16 +549,45 @@ reference_build_dataset <- function(input_path, slug, workflow_data,
     stop("Dataset build requires one matching canonical metadata row",
          call. = FALSE)
   }
-  output_dir <- file.path(dirname(input_path), "OpenSpecy_reference_library")
+  build_input_path <- input_path
+  exclude_ids <- NULL
+  if (!is.null(search_input)) {
+    actual_checksum <- .reference_sha256(input_path)
+    if (!is.null(source_checksum) && !identical(actual_checksum, source_checksum)) {
+      stop("Admitted source checksum differs before preparation: ", slug, call. = FALSE)
+    }
+    source_checksum <- actual_checksum
+    .reference_validate_search_input(search_input, slug, input_path, source_checksum, source_spectra)
+    source_spectra <- search_input$native_records
+    build_input_path <- search_input$path
+    if (!is.null(search_input$known_bad_sha256)) {
+      exclusion_path <- file.path(workflow_data, "known_bad_ids.csv")
+      if (!identical(.reference_sha256(exclusion_path), search_input$known_bad_sha256)) {
+        stop("Prepared search inputs use a different curated exclusion table: ", slug, call. = FALSE)
+      }
+      if (length(search_input$mapped_exclusion_ids)) {
+        known_bad <- data.table::fread(exclusion_path, encoding = "UTF-8")$sample_name
+        exclude_ids <- unique(c(known_bad, search_input$mapped_exclusion_ids))
+      }
+    }
+  }
+  output_dir <- file.path(dirname(build_input_path), "OpenSpecy_reference_library")
+  material_decisions <- .reference_material_decisions(workflow_data, slug)
+  # These sources carry measurement-specific native intensities. The generic
+  # reflectance conversion assumes a percent scale that the sources can violate.
+  convert_intensity <- !slug %in% names(.reference_native_intensity_sources) &&
+    (is.null(search_input) || search_input$unit_changed == 0L)
   result <- build_fun(
-    x = input_path,
+    x = build_input_path,
     output_dir = output_dir,
     artifact_scope = "libraries",
     previous_library_dir = NULL,
     reuse = TRUE,
     remove_other = TRUE,
+    exclude_ids = exclude_ids,
     dedupe = TRUE,
     dedupe_correlation_threshold = 0.99,
+    convert_intensity = convert_intensity,
     prune = list(
       derivative = list(cross_class = FALSE, min_n = 10L),
       nobaseline = list(cross_class = FALSE, min_n = 10L)
@@ -390,14 +603,28 @@ reference_build_dataset <- function(input_path, slug, workflow_data,
   }
   processing_release_dir <- attr(result, "output_dir", exact = TRUE)
   processing_build_signature <- attr(result, "build_signature", exact = TRUE)
-  metadata_signature <- digest::digest(list(
+  metadata_contract <- list(
     schema = "OpenSpecy_dataset_canonical_metadata_v1",
     processing_build_signature = processing_build_signature,
     canonical_metadata = data.table::as.data.table(dataset_metadata)[, .(
       slug, library_name, detailed_origin, spectrum_origin,
       metadata_rule_version
     )]
-  ), algo = "sha256")
+  )
+  if (!is.null(material_decisions)) {
+    metadata_contract$material_decisions <- digest::digest(list(
+      rule_version = "source_material_class_v1",
+      decisions = as.list(material_decisions)
+    ), algo = "sha256")
+  }
+  if (!is.null(search_input)) {
+    .reference_validate_search_input(search_input, slug, input_path, source_checksum, source_spectra)
+    if (!identical(.reference_sha256(input_path), source_checksum)) {
+      stop("Admitted source checksum changed during processing: ", slug, call. = FALSE)
+    }
+    metadata_contract$search_input <- search_input
+  }
+  metadata_signature <- digest::digest(metadata_contract, algo = "sha256")
   release_dir <- file.path(
     output_dir, "releases", substr(metadata_signature, 1L, 12L)
   )
@@ -405,7 +632,8 @@ reference_build_dataset <- function(input_path, slug, workflow_data,
   artifact_rows <- lapply(names(result$libraries), function(recipe) {
     .reference_recipe_types(
       result$libraries[[recipe]], recipe = recipe, release_dir = release_dir,
-      dataset_metadata = dataset_metadata, source_slug = slug
+      dataset_metadata = dataset_metadata, source_slug = slug,
+      material_decisions = material_decisions
     )
   })
   artifacts <- data.table::rbindlist(artifact_rows, fill = TRUE)
@@ -438,6 +666,7 @@ reference_build_dataset <- function(input_path, slug, workflow_data,
       artifact_scope = "libraries",
       correlation_threshold = 0.99,
       correlation_operator = ">",
+      convert_intensity = convert_intensity,
       prune = list(
         derivative = list(cross_class = FALSE, min_n = 10L),
         nobaseline = list(cross_class = FALSE, min_n = 10L)
@@ -464,6 +693,12 @@ reference_build_dataset <- function(input_path, slug, workflow_data,
       checksum = .reference_sha256(quarantine_path)
     )
   )
+  if (!is.null(material_decisions)) {
+    manifest$policy$material_decision_sha256 <- metadata_contract$material_decisions
+  }
+  if (!is.null(search_input)) {
+    manifest$search_input <- search_input
+  }
   promote <- .reference_internal(".lib_promote_rds")
   manifest_path <- file.path(release_dir, "dataset_manifest.rds")
   manifest_row <- promote(manifest, manifest_path)
@@ -495,6 +730,11 @@ reference_validate_dataset_manifest <- function(manifest, input_path = NULL,
       !is.data.frame(manifest$artifacts) || !nrow(manifest$artifacts)) {
     stop("Dataset library manifest is malformed", call. = FALSE)
   }
+  if (manifest$slug %in% names(.reference_native_intensity_sources) &&
+      !identical(manifest$policy$convert_intensity, FALSE)) {
+    stop(.reference_native_intensity_sources[[manifest$slug]],
+         " requires a dataset rebuild with native intensity units", call. = FALSE)
+  }
   canonical_metadata <- tryCatch(
     data.table::as.data.table(manifest$policy$canonical_metadata),
     error = function(error) NULL
@@ -516,6 +756,17 @@ reference_validate_dataset_manifest <- function(manifest, input_path = NULL,
     if (!identical(as.character(manifest$source$path), observed)) {
       stop("Dataset library manifest source path differs: ", manifest$slug,
            call. = FALSE)
+    }
+  }
+  if (!is.null(manifest$search_input)) {
+    .reference_validate_search_input(
+      manifest$search_input, manifest$slug, manifest$source$path,
+      manifest$source$checksum, manifest$source$spectra, verify_hashes
+    )
+    if (manifest$search_input$unit_changed > 0L &&
+        !identical(manifest$policy$convert_intensity, FALSE)) {
+      stop("Prepared absorbance must be built without generic intensity conversion: ",
+           manifest$slug, call. = FALSE)
     }
   }
   expected_recipes <- c("raw", "derivative", "nobaseline")
@@ -551,8 +802,10 @@ reference_validate_dataset_manifest <- function(manifest, input_path = NULL,
 }
 
 reference_read_dataset_manifest <- function(input_path, slug,
-                                            verify_hashes = TRUE) {
-  output_dir <- file.path(dirname(input_path), "OpenSpecy_reference_library")
+                                            verify_hashes = TRUE,
+                                            search_input = NULL) {
+  build_input_path <- if (is.null(search_input)) input_path else search_input$path
+  output_dir <- file.path(dirname(build_input_path), "OpenSpecy_reference_library")
   pointer_path <- file.path(output_dir, "current_dataset_manifest.rds")
   if (!file.exists(pointer_path)) {
     stop("Dataset library pointer is missing: ", slug, call. = FALSE)
@@ -571,7 +824,28 @@ reference_read_dataset_manifest <- function(input_path, slug,
     manifest, input_path = input_path, slug = slug,
     verify_hashes = verify_hashes
   )
+  if (!identical(manifest$search_input, search_input)) {
+    stop("Dataset library manifest search preparation differs: ", slug, call. = FALSE)
+  }
   manifest
+}
+
+.reference_read_search_input_index <- function(path, admitted) {
+  index <- .reference_read_rds(path)
+  if (!is.list(index) || !identical(index$schema, "OpenSpecy_dataset_search_inputs_v1") ||
+      !is.data.frame(index$covered_sources) ||
+      !all(c("slug", "checksum") %in% names(index$covered_sources)) ||
+      anyDuplicated(index$covered_sources$slug) || !is.list(index$prepared) ||
+      anyDuplicated(names(index$prepared)) ||
+      !setequal(index$covered_sources$slug, admitted$slug) ||
+      !all(names(index$prepared) %in% admitted$slug)) {
+    stop("Search input index must describe the complete admitted source roster", call. = FALSE)
+  }
+  covered <- match(admitted$slug, index$covered_sources$slug)
+  if (!identical(index$covered_sources$checksum[covered], admitted$output_sha256)) {
+    stop("Search input index was prepared against a different source snapshot", call. = FALSE)
+  }
+  index$prepared
 }
 
 .reference_join_typed_paths <- function(paths, expected_counts, source_slugs,
@@ -639,6 +913,8 @@ reference_read_dataset_manifest <- function(input_path, slug,
     object <- core[[recipe]]
   }
   rm(core)
+  expand_metadata <- .reference_internal(".lib_expand_staged_metadata")
+  object$metadata <- expand_metadata(object$metadata)
   gc(verbose = FALSE, full = TRUE)
   if (!.reference_valid_object(object)) {
     stop("Final joined type is not a valid OpenSpecy object: ",
@@ -760,7 +1036,7 @@ reference_join_dataset_manifests <- function(manifests, output_dir,
   data.table::setcolorder(
     source_rows, c("slug", setdiff(names(source_rows), "slug"))
   )
-  signature <- digest::digest(list(
+  join_contract <- list(
     schema = "OpenSpecy_final_library_join_v2",
     artifact_checksums = source_rows[, .(
       slug, recipe, spectrum_type, spectra, checksum
@@ -776,7 +1052,12 @@ reference_join_dataset_manifests <- function(manifests, output_dir,
         "qualify_colliding_sample_name_with_dataset_slug_v1",
       medoids = FALSE, models = FALSE
     )
-  ), algo = "sha256")
+  )
+  search_inputs <- lapply(manifests, function(x) x$search_input)
+  if (any(!vapply(search_inputs, is.null, logical(1L)))) {
+    join_contract$search_inputs <- search_inputs
+  }
+  signature <- digest::digest(join_contract, algo = "sha256")
   release_dir <- file.path(output_dir, "releases", substr(signature, 1L, 12L))
   dir.create(release_dir, recursive = TRUE, showWarnings = FALSE)
   dir.create(file.path(output_dir, "checkpoints"), recursive = TRUE,
@@ -844,7 +1125,7 @@ reference_join_dataset_manifests <- function(manifests, output_dir,
     typed_artifacts = typed,
     libraries = recipes,
     dataset_manifests = stats::setNames(lapply(manifests, function(x) {
-      list(
+      record <- list(
         slug = x$slug,
         build_signature = x$build_signature,
         source_path = x$source$path,
@@ -857,6 +1138,10 @@ reference_join_dataset_manifests <- function(manifests, output_dir,
         quarantine_removals = x$quarantine$removals,
         canonical_metadata = x$policy$canonical_metadata
       )
+      if (!is.null(x$search_input)) {
+        record$search_input <- x$search_input
+      }
+      record
     }), vapply(manifests, `[[`, character(1L), "slug"))
   )
   index_row <- promote(
@@ -878,7 +1163,8 @@ reference_join_dataset_manifests <- function(manifests, output_dir,
 reference_freeze_overhaul_contract <- function(admitted, manifest_path,
                                                output_dir, package_dir,
                                                comparator_dir,
-                                               probe_evidence_path) {
+                                               probe_evidence_path,
+                                               search_input_index_path = NULL) {
   required <- c(
     "slug", "raw_sha256", "output_path", "output_sha256", "cleaner_path",
     "cleaner_sha256"
@@ -910,7 +1196,7 @@ reference_freeze_overhaul_contract <- function(admitted, manifest_path,
     pattern = "[.]csv$", full.names = TRUE
   )
   consumed <- c(manifest_path, code_paths, workflow_paths,
-                probe_evidence_path)
+                probe_evidence_path, search_input_index_path)
   if (any(!file.exists(consumed))) {
     stop("Frozen contract input is missing: ",
          paste(consumed[!file.exists(consumed)], collapse = ", "),

@@ -219,7 +219,8 @@ The default is returned by \code{\link{lib_metadata_name_lookup}()}; use
 
 \item{clean_metadata_values}{logical or \code{NULL}; whether
 \code{build_lib()} should lowercase, trim, ASCII-normalize, and normalize
-blank/unknown character metadata values before joining. \code{NULL} enables
+blank/unknown character metadata values before joining. The
+\code{molecule_smiles} field retains its chemical letter case. \code{NULL} enables
 cleaning for the official output workflow and disables it for composable
 in-memory builds. Invalid byte sequences are always converted to UTF-8.}
 

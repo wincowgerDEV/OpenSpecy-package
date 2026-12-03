@@ -338,7 +338,8 @@
 #' \code{NULL} to clean names without coalescing aliases.
 #' @param clean_metadata_values logical or \code{NULL}; whether
 #' \code{build_lib()} should lowercase, trim, ASCII-normalize, and normalize
-#' blank/unknown character metadata values before joining. \code{NULL} enables
+#' blank/unknown character metadata values before joining. The
+#' \code{molecule_smiles} field retains its chemical letter case. \code{NULL} enables
 #' cleaning for the official output workflow and disables it for composable
 #' in-memory builds. Invalid byte sequences are always converted to UTF-8.
 #' @param convert_intensity logical; whether to infer reflectance,
@@ -3755,7 +3756,8 @@ predict_class_reference <- function(metadata, regex_reference,
 #' compatible rule table. Use \code{NULL} to clean names without alias merging.
 #' @param clean_values logical; whether \code{lib_clean_metadata()} should also
 #' lowercase, trim, ASCII-normalize, and normalize blank/unknown character or
-#' factor metadata values.
+#' factor metadata values. The \code{molecule_smiles} field retains its chemical
+#' letter case.
 #'
 #' @return \code{lib_metadata_name_lookup()} returns a data.table of rules.
 #' \code{lib_clean_name()} returns a character vector.
@@ -15726,9 +15728,10 @@ lib_clean_metadata <- function(x,
   for (col in names(out)) {
     value <- out[[col]]
     if (!is.character(value) && !is.factor(value)) next
-    value <- iconv(as.character(value), to = "ASCII", sub = "")
-    value <- tolower(trimws(value))
-    value[value %in% c("", "na", "null", "not available")] <- NA_character_
+    value <- trimws(iconv(as.character(value), to = "ASCII", sub = ""))
+    normalized <- tolower(value)
+    if (col != "molecule_smiles") value <- normalized
+    value[normalized %in% c("", "na", "null", "not available")] <- NA_character_
     data.table::set(out, j = col, value = value)
   }
   out

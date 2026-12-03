@@ -1,5 +1,7 @@
 # OpenSpecy 2.0.3
 
+- Reference builds preserve chemical letter case in `molecule_smiles` during
+  metadata cleanup.
 - `match_spec()` now prints one console line per completed batch when
   `batch_size` is supplied, including elapsed time and an ETA. Pass
   `progress = FALSE` to run quietly.

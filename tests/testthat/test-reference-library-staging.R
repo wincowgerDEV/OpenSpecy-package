@@ -113,6 +113,197 @@ staging_dataset_manifest <- function(root, slug, object) {
   )
 }
 
+test_that("USGS and NIST manifests require source-native intensity processing", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  object <- staging_fixture("native", seq(1000, 1060, by = 6))
+  validate <- reference_staging_helpers$reference_validate_dataset_manifest
+
+  for (slug in c("usgs_v7", "legacy_ftir_nist_jdx")) {
+    manifest <- staging_dataset_manifest(tempfile("native-units-"), slug, object)
+    expect_error(validate(manifest), "requires a dataset rebuild")
+    manifest$policy$convert_intensity <- TRUE
+    expect_error(validate(manifest), "requires a dataset rebuild")
+    manifest$policy$convert_intensity <- FALSE
+    expect_true(validate(manifest))
+  }
+  standard <- staging_dataset_manifest(tempfile("standard-units-"), "ordinary", object)
+  standard$policy$convert_intensity <- TRUE
+  expect_true(validate(standard))
+})
+
+test_that("prepared search inputs retain native and coverage provenance", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  stage <- reference_staging_helpers
+  root <- tempfile("prepared-search-")
+  native_dir <- file.path(root, "native", "Processed")
+  prepared_dir <- file.path(root, "candidate", "Processed")
+  dir.create(native_dir, recursive = TRUE)
+  dir.create(prepared_dir, recursive = TRUE)
+  native_path <- file.path(native_dir, "CleanedOS_raw.rds")
+  prepared_path <- file.path(prepared_dir, "CleanedOS_search_input.rds")
+  ledger_path <- file.path(prepared_dir, "search_input_disposition.csv")
+  quarantine_path <- file.path(prepared_dir, "search_input_quarantine.rds")
+  native <- staging_fixture("a", seq(600, 1800, by = 6))
+  saveRDS(native, native_path)
+  saveRDS(filter_spec(native, 1L), prepared_path)
+  saveRDS(filter_spec(native, 2L), quarantine_path)
+  writeLines(c("id,retained", "a_1,TRUE", "a_2,FALSE"), ledger_path)
+  sha <- stage$.reference_sha256
+  prepared <- list(
+    slug = "a", native_path = native_path, native_checksum = sha(native_path),
+    native_records = 2L, path = prepared_path, checksum = sha(prepared_path),
+    eligible_records = 1L, unit_changed = 1L, unit_changed_retained = 1L,
+    minimum_contiguous_cm = 800, ledger_path = ledger_path, ledger_sha256 = sha(ledger_path),
+    coverage_quarantine = list(
+      path = quarantine_path, checksum = sha(quarantine_path), removals = 1L
+    )
+  )
+  canonical <- data.table::data.table(
+    slug = "a", library_name = "Descriptive Prepared Reference Library",
+    detailed_origin = "experimental", spectrum_origin = "Observed",
+    metadata_rule_version = "canonical_dataset_metadata_v1"
+  )
+  build_prepared <- function(x, output_dir, artifact_scope, convert_intensity, ...) {
+    expect_identical(x, prepared_path)
+    expect_identical(artifact_scope, "libraries")
+    expect_false(convert_intensity)
+    dir.create(output_dir)
+    expect_identical(
+      normalizePath(output_dir, winslash = "/", mustWork = TRUE),
+      normalizePath(file.path(prepared_dir, "OpenSpecy_reference_library"),
+                    winslash = "/", mustWork = TRUE)
+    )
+    recipes <- c("raw", "derivative", "nobaseline")
+    recipe_paths <- stats::setNames(file.path(output_dir, paste0(recipes, ".rds")), recipes)
+    for (path in recipe_paths) {
+      saveRDS(list(ftir = readRDS(x)), path)
+    }
+    saveRDS(list(), file.path(output_dir, "assessments.rds"))
+    saveRDS(list(), file.path(output_dir, "quarantined_spectra.rds"))
+    structure(
+      list(libraries = recipe_paths, quarantine = list(removals = data.frame())),
+      class = c("OpenSpecyLibraryOnlyReferenceBuild", "list"),
+      output_dir = output_dir, build_signature = "prepared-unit-test"
+    )
+  }
+
+  manifest <- stage$reference_build_dataset(
+    native_path, "a", root, build_fun = build_prepared, dataset_metadata = canonical,
+    search_input = prepared, progress = FALSE
+  )
+  expect_identical(manifest$search_input, prepared)
+  expect_true(stage$reference_validate_dataset_manifest(manifest, native_path))
+  expect_identical(
+    stage$reference_read_dataset_manifest(native_path, "a", search_input = prepared),
+    manifest
+  )
+  expect_identical(sha(native_path), prepared$native_checksum)
+  expect_false(file.exists(file.path(native_dir, "OpenSpecy_reference_library")))
+  manifest$policy$convert_intensity <- TRUE
+  expect_error(stage$reference_validate_dataset_manifest(manifest), "without generic intensity conversion")
+  manifest$policy$convert_intensity <- FALSE
+  writeLines("altered", ledger_path)
+  expect_error(stage$reference_validate_dataset_manifest(manifest), "checksums differ")
+})
+
+test_that("dataset promotion uses the manifest slug for native source names", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  object <- staging_fixture("a", seq(1000, 1060, by = 6))
+  object$metadata[, source_dataset := "native publisher name"]
+  mapping <- data.table::data.table(
+    slug = "a", library_name = "Descriptive Native Library",
+    spectrum_origin = "Observed",
+    metadata_rule_version = "canonical_dataset_metadata_v1"
+  )
+  normalize <- reference_staging_helpers$reference_apply_dataset_metadata
+  validate <- reference_staging_helpers$reference_validate_dataset_metadata_values
+  result <- normalize(object, mapping, source_slug = "a")$object
+  expect_identical(result$metadata$source_dataset, rep("native publisher name", 2L))
+  expect_identical(result$metadata$library_name, rep("Descriptive Native Library", 2L))
+  expect_true(validate(result, mapping, source_slug = "a"))
+  expect_error(validate(result, mapping), "values differ")
+})
+
+test_that("verified source identities can use a specific polymer class", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  tables <- tempfile("source-material-tables-")
+  dir.create(tables)
+  data.table::fwrite(data.table::data.table(
+    material_class = c("polyacrylates", "other plastic"),
+    material_type = "plastic", material_group = c("acrylic", "generic")
+  ), file.path(tables, "material_group_reference.csv"))
+  file <- file.path(tables, "reference_material_decisions.csv")
+  rule <- data.table::data.table(
+    source_dataset = "pharmaceutical", spectrum_type = "raman",
+    source_sample_name = "verified_id", spectrum_identity = "eudragit",
+    assigned_class = "polyacrylates", decision = "source_identity"
+  )
+  data.table::fwrite(rule, file)
+  scoped <- reference_staging_helpers$.reference_material_decisions
+  verified <- scoped(tables, rule$source_dataset)
+  expect_identical(verified$assigned_type, "plastic")
+  expect_identical(verified$assigned_group, "acrylic")
+  rule[, decision := "spectral_similarity"]
+  data.table::fwrite(rule, file)
+  expect_error(scoped(tables, rule$source_dataset), "invalid keys or assignments")
+  rule[, `:=`(decision = "source_identity", assigned_class = "other plastic")]
+  data.table::fwrite(rule, file)
+  expect_error(scoped(tables, rule$source_dataset), "canonical material routes")
+})
+
+test_that("source class rules preserve specific labels and spectral payloads", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  object <- staging_fixture("test_source", seq(1000, 1060, by = 6))
+  object$metadata[, `:=`(
+    material = c("other material", "polyethylene"),
+    material_class = c("other material", "polyethylene"),
+    material_type = c("not plastic", "plastic"),
+    material_group = c("generic", "polymer")
+  )]
+  before_attributes <- attributes(object)
+  before <- data.table::copy(object)
+  decisions <- data.table::data.table(
+    source_sample_name = c(object$metadata$sample_name, "absent_reference"),
+    spectrum_identity = c(object$metadata$spectrum_identity, "absent material"),
+    assigned_class = c("organic matter", "mineral", "mineral"),
+    assigned_type = "not plastic", assigned_group = "non-polymer",
+    decision = "spectral_similarity"
+  )
+  apply <- reference_staging_helpers$.reference_apply_material_decisions
+  inferred <- apply(object, decisions)
+  expect_identical(inferred$matched, 2L)
+  expect_identical(inferred$changed, 1L)
+  expect_identical(inferred$preserved_specific, 1L)
+  expect_identical(inferred$object$metadata$material_class,
+                   c("organic matter", "polyethylene"))
+  expect_identical(inferred$object$spectra, before$spectra)
+  expect_identical(inferred$object$wavenumber, before$wavenumber)
+  expect_identical(attributes(inferred$object), before_attributes)
+  expect_identical(inferred$object$metadata$spectrum_identity,
+                   before$metadata$spectrum_identity)
+  decisions[2L, decision := "source_identity"]
+  verified <- apply(inferred$object, decisions)
+  expect_identical(verified$object$metadata$material_class,
+                   c("organic matter", "mineral"))
+  expect_identical(verified$object$metadata$material_group,
+                   c("non-polymer", "non-polymer"))
+  prepared <- data.table::copy(before)
+  prepared$metadata[, reference_prior_content_id := sample_name]
+  colnames(prepared$spectra) <- c("new_content_one", "new_content_two")
+  prepared$metadata[, sample_name := colnames(prepared$spectra)]
+  converted <- apply(prepared, decisions)
+  expect_identical(converted$matched, 2L)
+  expect_identical(converted$object$metadata$material_class, c("organic matter", "mineral"))
+  expect_identical(converted$object$metadata$sample_name, c("new_content_one", "new_content_two"))
+  decisions[2L, spectrum_identity := "wrong identity"]
+  expect_error(apply(verified$object, decisions), "retained spectrum identity")
+})
+
 test_that("final staging join retains every dataset-local spectrum", {
   skip_if(is.null(reference_staging_helpers),
           "repository-only staging helpers are unavailable")
@@ -120,6 +311,8 @@ test_that("final staging join retains every dataset-local spectrum", {
   root <- file.path(tempdir(), paste0("final-staging-", sample.int(1e8, 1)))
   first <- staging_fixture("dataset_a", seq(1000, 1060, by = 6))
   second <- staging_fixture("dataset_b", seq(1012, 1072, by = 6), offset = 20)
+  first$metadata[, material_class := "polyethylene"]
+  second$metadata[, material_class := c("polyacrylates", "mineral")]
   colnames(second$spectra) <- colnames(first$spectra)
   second$metadata$sample_name <- colnames(first$spectra)
   manifests <- list(
@@ -189,6 +382,10 @@ test_that("final staging join retains every dataset-local spectrum", {
   expect_identical(
     raw$ftir$metadata$spectrum_origin,
     rep(c("Observed", "Computed"), each = 2L)
+  )
+  expect_identical(
+    raw$ftir$metadata$material_class,
+    c("polyethylene", "polyethylene", "polyacrylates", "mineral")
   )
   expect_identical(
     raw$ftir$metadata$sample_name,
