@@ -102,7 +102,12 @@ exact spectra/axes/IDs/attributes/untouched metadata are proved, all outputs
 re-read cleanly, and no filtering, pruning, medoid, or model work occurs. Add
 each patch rule at the dataset-local artifact boundary before the next full
 build; the regular final join validates but never repairs it, and retire the
-release-specific migration once all dataset artifacts are native. Frozen holdout work must
+release-specific migration once all dataset artifacts are native. Supervised
+training parents, search and fallback references, fitted output classes and all
+active holdout roles require named classes. Apply signed source corrections
+first and preserve catch-all or unresolved assignments, including mixed-answer
+rubrics, in a separate exclusion ledger. Compare candidates on identical
+eligible rosters. Frozen holdout work must
 pin inputs, truth, artifacts, and output-determining controls, return through
 compatibility/probe gates after
 any invalidating change, and never tune a candidate on the same holdout. The

@@ -2091,7 +2091,7 @@ brownmillerite,mineral
 brownmillerite__r130105__raman__780__0__unoriented__raman_data_processed__37855,mineral
 brucine (lot #313707),other material
 brucite,mineral
-brucite (wards),other material
+brucite (wards),mineral
 brucite__r040077-1__infrared__infrared_data_processed__223,mineral
 brucite__r040077__raman__514__0__unoriented__raman_data_processed__9443,mineral
 brucite__r040077__raman__532__0__unoriented__raman_data_processed__15843,mineral
@@ -2253,6 +2253,7 @@ ca7 h2 k li3 o38 si12 ti2,mineral
 cabalzarite,mineral
 cabalzarite__r060658__raman__532__0__unoriented__raman_data_processed__11287,mineral
 cabalzarite__r060658__raman__780__0__unoriented__raman_data_processed__38627,mineral
+cabernard pksd 96 chlorinated polymer,cabernard pksd 96 chlorinated polymer
 cacite geological spar,other material
 cacl_solid_loudwolf,mineral
 cacoxenite,mineral
@@ -4712,7 +4713,7 @@ froodite,mineral
 "fructose (4 cm-1, 256, medium, 400 mw)",other material
 fub-144 (lot #0549752-1),other material
 fub-akb-48 (lot #rm-131029-01),other material
-fub-amb (lot #rm-150904-01),other material
+fub-amb (lot #rm-150904-01),organic matter
 fub-jwh-018 (lot #rm-140805-04),other material
 fub-pb-22   (lot #rm-131008-01),other material
 fulvic acid (huleh peat; a. nissenbaum),other material
@@ -5109,7 +5110,7 @@ gratonite__r060956__raman__532__0__unoriented__raman_data_processed__19645,miner
 gratonite__r060956__raman__785__0__unoriented__raman_data_processed__13290,mineral
 graulichitece__r070031__raman__532__0__unoriented__raman_data_processed__25034,mineral
 gravegliaite,mineral
-green earth 11000_532,other material
+green earth 11000_532,mineral
 green plastic mulch,other plastic
 greenockite,mineral
 greenockite__r060091__raman__532__0__unoriented__raman_data_processed__27626,mineral
@@ -9091,7 +9092,7 @@ poly(ethylene carbonate),poly(ethylene carbonate)
 poly(ethylene glycol),poly(ethylene glycol)
 poly(ethylene isophthalate),poly(ethylene isophthalate)
 poly(ethylene naphthalate),poly(ethylene naphthalate)
-poly(ethylene oxide),other plastic
+poly(ethylene oxide),poly(ethylene oxide)
 poly(ethylene phthalate),poly(ethylene phthalate)
 poly(ethylene sebacate),poly(ethylene sebacate)
 poly(ethylene succinate),poly(ethylene succinate)
@@ -9360,7 +9361,7 @@ polyhalite__r070209-1__infrared__infrared_data_processed__993,mineral
 polyhalite__r070209__raman__532__0__unoriented__raman_data_processed__20136,mineral
 polyhalite__r070209__raman__785__0__unoriented__raman_data_processed__20138,mineral
 polyhydroxyalkanoate (pha),polyhydroxyalkanoate (pha)
-polyhydroxybutyrate,polyesters
+polyhydroxybutyrate,poly(3-hydroxybutyrate)
 polyhydroxybutyric acid,polyesters
 polyhydroxybutyric_acid,polyesters
 polyimide,polyimides
@@ -9973,8 +9974,8 @@ rathite,mineral
 raw sienna 17050_532,other material
 raw sienna 17050_638,other material
 raw sienna 17050_785,other material
-raw umber 40610_532,other material
-raw umber 40610_785,other material
+raw umber 40610_532,mineral
+raw umber 40610_785,mineral
 raygrantite,mineral
 raygrantite__r120151__raman__532__0__unoriented__raman_data_processed__37213,mineral
 raygrantite__r120151__raman__780__0__unoriented__raman_data_processed__37215,mineral
@@ -10902,8 +10903,8 @@ sodium chlorate,other material
 sodium chloride,other material
 sodium citrate dihydrate (baker),other material
 sodium fluoride (merck),other material
-sodium nitrate,other material
-sodium nitrate (sigma),other material
+sodium nitrate,mineral
+sodium nitrate (sigma),mineral
 sodium phosphate,other material
 sodium pyrophosphate anhydrous (fluka),other material
 sodium succinate dibasic hexahydrate,other material
@@ -12303,7 +12304,7 @@ verbundfolie pe/pa/pe,other plastic
 verdigris (1);,other material
 verdigris (2);,other material
 verdigris (raw);,other material
-verdigris 44450_532,other material
+verdigris 44450_532,synthetic verdigris (copper(ii) acetate monohydrate)
 vergasovaite,mineral
 vergasovaite__r061141__raman__532__0__unoriented__raman_data_processed__23344,mineral
 vergasovaite__r061141__raman__780__0__unoriented__raman_data_processed__23342,mineral
@@ -15831,7 +15832,7 @@ hampstead yellow,mineral
 han blue,mineral
 han purple,mineral
 hansa yellow,organic matter
-hematite (blood-red),organic matter
+hematite (blood-red),mineral
 hematite (brown),mineral
 hematite (cherry),mineral
 hematite (reddish brown),mineral

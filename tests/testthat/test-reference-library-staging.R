@@ -233,9 +233,16 @@ test_that("verified source identities can use a specific polymer class", {
   tables <- tempfile("source-material-tables-")
   dir.create(tables)
   data.table::fwrite(data.table::data.table(
-    material_class = c("polyacrylates", "other plastic"),
-    material_type = "plastic", material_group = c("acrylic", "generic")
+    material_class = c("polyacrylates", "other plastic", "other material"),
+    material_type = c("plastic", "plastic", "not plastic"),
+    material_group = c("acrylic", "generic", "generic")
   ), file.path(tables, "material_group_reference.csv"))
+  data.table::fwrite(data.table::data.table(
+    spectrum_identity = "eudragit", material = "eudragit"
+  ), file.path(tables, "classes_reference.csv"))
+  data.table::fwrite(data.table::data.table(
+    material = "eudragit", material_class = "polyacrylates"
+  ), file.path(tables, "material_hierarchy.csv"))
   file <- file.path(tables, "reference_material_decisions.csv")
   rule <- data.table::data.table(
     source_dataset = "pharmaceutical", spectrum_type = "raman",
@@ -247,12 +254,22 @@ test_that("verified source identities can use a specific polymer class", {
   verified <- scoped(tables, rule$source_dataset)
   expect_identical(verified$assigned_type, "plastic")
   expect_identical(verified$assigned_group, "acrylic")
+  expect_identical(verified$assigned_material, "eudragit")
   rule[, decision := "spectral_similarity"]
   data.table::fwrite(rule, file)
   expect_error(scoped(tables, rule$source_dataset), "invalid keys or assignments")
   rule[, `:=`(decision = "source_identity", assigned_class = "other plastic")]
   data.table::fwrite(rule, file)
   expect_error(scoped(tables, rule$source_dataset), "canonical material routes")
+  rule[, assigned_class := "other material"]
+  data.table::fwrite(rule, file)
+  verified_nonplastic <- scoped(tables, rule$source_dataset)
+  expect_identical(verified_nonplastic$assigned_type, "not plastic")
+  expect_identical(verified_nonplastic$assigned_group, "generic")
+  expect_identical(verified_nonplastic$assigned_material, "other material")
+  rule[, decision := "spectral_similarity"]
+  data.table::fwrite(rule, file)
+  expect_error(scoped(tables, rule$source_dataset), "invalid keys or assignments")
 })
 
 test_that("source class rules preserve specific labels and spectral payloads", {
@@ -300,8 +317,103 @@ test_that("source class rules preserve specific labels and spectral payloads", {
   expect_identical(converted$matched, 2L)
   expect_identical(converted$object$metadata$material_class, c("organic matter", "mineral"))
   expect_identical(converted$object$metadata$sample_name, c("new_content_one", "new_content_two"))
+  decisions[2L, `:=`(assigned_class = "other material", assigned_group = "generic")]
+  restored <- apply(converted$object, decisions)
+  expect_identical(restored$object$metadata$material_class,
+                   c("organic matter", "other material"))
+  expect_identical(restored$object$metadata$material_group,
+                   c("non-polymer", "generic"))
+  expect_identical(restored$object$spectra, prepared$spectra)
   decisions[2L, spectrum_identity := "wrong identity"]
   expect_error(apply(verified$object, decisions), "retained spectrum identity")
+})
+
+test_that("reviewed Horiba PDMS survives staging, pruning and medoid selection", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  tables <- file.path(attr(reference_staging_helpers, "workflow_root"), "data")
+  rules <- reference_staging_helpers$.reference_material_decisions(
+    tables, "legacy_raman_horiba"
+  )
+  expect_identical(nrow(rules), 1L)
+  expect_identical(rules$assigned_class, "polysiloxanes")
+  expect_identical(rules$assigned_material, "poly(dimethylsiloxane) (pdms)")
+  sample_ids <- c("pdms_rebuilt_content", "comparison_polyester")
+  object <- staging_fixture("horiba", seq(900, 3300, by = 6))
+  colnames(object$spectra) <- sample_ids
+  object$metadata[, `:=`(
+    sample_name = sample_ids,
+    reference_prior_content_id = c(rules$source_sample_name, NA_character_),
+    spectrum_identity = c("polydimethylsiloxane", "polyester"),
+    spectrum_type = "raman", library_name = "Horiba polymer Raman",
+    material = "polyesters", material_class = "polyesters",
+    material_type = "plastic", material_group = "polyester"
+  )]
+  spectra <- object$spectra
+  apply <- reference_staging_helpers$.reference_apply_material_decisions
+  corrected <- apply(object, rules)
+  expect_identical(corrected$matched, 1L)
+  expect_identical(corrected$changed, 1L)
+  expect_identical(corrected$object$metadata$material_group[1L], "siloxane")
+  expect_identical(corrected$object$spectra, spectra)
+  expect_identical(corrected$object$metadata$spectrum_identity[1L],
+                   "polydimethylsiloxane")
+  expect_identical(corrected$object$metadata$material[1L],
+                   "poly(dimethylsiloxane) (pdms)")
+  preserved <- apply(corrected$object, rules)
+  expect_identical(preserved$changed, 0L)
+  expect_identical(preserved$object$metadata$material[1L],
+                   "poly(dimethylsiloxane) (pdms)")
+
+  pruned <- prune_lib(preserved$object, min_n = 10L, cross_class = FALSE,
+                      return = "report", progress = FALSE)
+  expect_identical(pruned$retained_ids, sample_ids)
+  expect_identical(pruned$object$metadata$material_class,
+                   c("polysiloxanes", "polyesters"))
+  expect_identical(nrow(pruned$excluded_classes), 0L)
+  medoids <- reduce_lib(pruned$object, k = 50L, min_n = 50L,
+                        progress = FALSE)
+  expect_setequal(medoids$metadata$sample_name, sample_ids)
+  pdms <- medoids$metadata[sample_name == sample_ids[1L]]
+  expect_identical(pdms$material_class, "polysiloxanes")
+  expect_identical(pdms$material, "poly(dimethylsiloxane) (pdms)")
+})
+
+test_that("verified ethylene oxide polymers have a polyether route", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  tables <- file.path(attr(reference_staging_helpers, "workflow_root"), "data")
+  aliases <- data.table::fread(file.path(tables, "classes_reference.csv"))
+  hierarchy <- data.table::fread(file.path(tables, "material_hierarchy.csv"))
+  identities <- c("poly(ethylene glycol)", "poly(ethylene oxide)")
+  materials <- aliases$material[match(identities, aliases$spectrum_identity)]
+  expect_identical(materials, identities)
+  routes <- match(materials, hierarchy$material)
+  expect_identical(hierarchy$material_class[routes], rep("polyethers", 2L))
+  expect_identical(hierarchy$material_type[routes], rep("plastic", 2L))
+})
+
+test_that("documented HIDA PET-G decisions preserve the source label and spectrum", {
+  skip_if(is.null(reference_staging_helpers),
+          "repository-only staging helpers are unavailable")
+  tables <- file.path(attr(reference_staging_helpers, "workflow_root"), "data")
+  rules <- reference_staging_helpers$.reference_material_decisions(tables, "legacy_ftir_hida")
+  petg <- rules[spectrum_identity == "pet-g"]
+  expect_identical(nrow(petg), 15L)
+  expect_true(all(petg$decision == "source_identity"))
+  expect_true(all(petg$assigned_class == "polyesters"))
+  expect_true(all(nzchar(petg$support_reference)))
+  object <- staging_fixture("hida", seq(900, 3300, by = 6))
+  ids <- c(petg$source_sample_name[1L], "unverified_petg")
+  colnames(object$spectra) <- ids
+  object$metadata[, `:=`(sample_name = ids, spectrum_identity = "pet-g",
+                        material = "poly(ethylene glycol)", material_class = "polyethers",
+                        material_type = "plastic", material_group = "ether-epoxy")]
+  corrected <- reference_staging_helpers$.reference_apply_material_decisions(object, petg)
+  expect_identical(corrected$changed, 1L)
+  expect_identical(corrected$object$metadata$spectrum_identity, rep("pet-g", 2L))
+  expect_identical(corrected$object$metadata$material_class, c("polyesters", "polyethers"))
+  expect_identical(corrected$object$spectra, object$spectra)
 })
 
 test_that("final staging join retains every dataset-local spectrum", {

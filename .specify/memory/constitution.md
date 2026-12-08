@@ -1,16 +1,14 @@
 <!--
 Sync Impact Report
-Version change: 3.24.0 -> 3.25.0
+Version change: 3.26.0 -> 3.27.0
 Modified principles/sections:
-- Reference Library and External Workflow Verification: require canonical app-facing dataset metadata and signed immutable metadata-only child releases
-- Development Workflow and Quality Gates: require target-only metadata patch equivalence and dataset-native migration before the next full build
-- Governance: block incomplete, in-place, or spectrally mutating reference-library metadata patches
+- Reference Library and External Workflow Verification: require named material targets in supervised reference and holdout data
 Added sections:
 - None
 Removed sections:
 - None
-Templates requiring updates:
-- .specify/templates/plan-template.md, AGENTS.md, speckit-constitution/plan skills, openspecy-rebuild-reference-library, and build-lib diagram: synchronized
+Dependent guidance:
+- Plan template, reference coverage plan and v1 library constitution, plan, and roadmap: synchronized
 Follow-up TODOs:
 - None
 -->
@@ -392,6 +390,18 @@ consideration is non-compliant.
 
 ## Reference Library and External Workflow Verification
 
+General-purpose default reference identification MUST use one versioned
+preprocessing and matching configuration for both FTIR and Raman and for both
+full and medoid libraries. The default MUST accept an upload without a technique
+label or a user-selected library or recipe. Any automatic eligibility or
+technique inference MUST use the same rule for both library sizes without
+switching preprocessing or matching settings. Dataset-local corrections to
+verified physical units precede this shared search configuration. Acceptance
+MUST hide query technique until scoring is complete, offer both techniques as
+candidates, and measure material accuracy and abstention separately by
+technique and artifact. Modality-specific experiments remain development
+comparators.
+
 The official reference-library workflow and other long-running external-data
 workflows SHOULD be straight-line, version-controlled scripts that use package
 functions and small curated data files. Large source data and generated library
@@ -599,6 +609,17 @@ values are exactly `Observed` or `Computed`, while retaining any more detailed
 source-origin field. Dictionary coverage, key uniqueness, allowed values, and
 agreement with the admitted intake manifest MUST be validated before release.
 
+Verified material identities MUST keep their reviewed class regardless of class
+size. A correlation pruning floor limits removals and MUST NOT serve as a reason
+to rename or discard a reviewed class. Exact source-identity decisions MUST be
+applied to dataset-local recipes before the final join. Preserve a populated
+material name when its reviewed class already agrees with the source decision.
+When repairing a stale class or missing material name, use the exact identity
+lookup's material if its hierarchy agrees with the reviewed class. Medoid and
+model candidates MUST keep reviewed classes searchable at low support. If a
+fitted method cannot estimate a class, keep it available through reference
+matching and report the validation coverage separately.
+
 A small correction that changes only reference metadata MAY be delivered as an
 immutable post-join child release without rerunning spectral cleaning or recipe
 processing. Such a patch MUST freeze and sign the parent pointer, index and
@@ -635,6 +656,16 @@ Successful intermediate artifacts MAY be reused for diagnosis and comparison,
 but each expensive stage MUST expose dimensions, elapsed time, and checkpoint
 state sufficient to distinguish progress from a hang. Temporary diagnostics
 and generated outputs MUST be cleaned up or clearly reported before handoff.
+
+Active supervised reference libraries, training cohorts, classifier outputs and
+holdouts (including diagnostic and confirmation cohorts) MUST use named material
+classes. Apply reviewed source-specific corrections before screening. A catch-all
+such as other, other plastic or other material, or a truth rubric accepting any
+such alternative, requires independent evidence for a specific assignment. Route
+unresolved rows to an addressable exclusion ledger before fitting, nomination,
+or scoring. Preserve rare named classes and original source records. Verify the
+vocabulary of every fitted head and fallback and compare candidates on identical
+eligible cases. A no-call on an eligible case counts as a miss.
 
 Frozen positive-control or external holdout validation MUST pin input, truth,
 artifact, and output-determining setting hashes before the full run. It MUST use
@@ -1009,4 +1040,4 @@ a maintainer license assumption as though it were source-declared terms.
 Temporary exceptions MUST be documented in the feature plan with the reason,
 risk, and follow-up task.
 
-**Version**: 3.25.0 | **Ratified**: 2026-05-21 | **Last Amended**: 2026-11-23
+**Version**: 3.27.0 | **Ratified**: 2026-05-21 | **Last Amended**: 2026-12-06

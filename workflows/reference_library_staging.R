@@ -310,15 +310,34 @@ reference_validate_dataset_metadata_values <- function(object,
     encoding = "UTF-8"
   )
   routes <- match(scoped$assigned_class, groups$material_class)
+  # A documented source identity can be specific even when its class is
+  # "other material", as with carbonaceous pigments.
+  verified_other_material <- scoped$decision == "source_identity" &
+    scoped$assigned_class == "other material" &
+    groups$material_type[routes] == "not plastic"
   if (anyNA(routes) || anyDuplicated(groups$material_class) ||
       anyNA(groups$material_group[routes]) ||
-      any(groups$material_group[routes] == "generic") ||
+      any(groups$material_group[routes] == "generic" &
+          !verified_other_material, na.rm = TRUE) ||
       !all(groups$material_type[routes] %in% c("plastic", "not plastic"))) {
     stop("Source material decisions require canonical material routes",
          call. = FALSE)
   }
   scoped[, `:=`(assigned_type = groups$material_type[routes],
                 assigned_group = groups$material_group[routes])]
+  exact <- data.table::fread(
+    file.path(workflow_data, "classes_reference.csv"), encoding = "UTF-8"
+  )
+  hierarchy <- data.table::fread(
+    file.path(workflow_data, "material_hierarchy.csv"), encoding = "UTF-8"
+  )
+  identity <- trimws(tolower(scoped$spectrum_identity))
+  material <- exact$material[match(identity, exact$spectrum_identity)]
+  exact_class <- hierarchy$material_class[match(material, hierarchy$material)]
+  confirmed <- scoped$decision == "source_identity" & !is.na(exact_class) &
+    exact_class == scoped$assigned_class
+  scoped[, assigned_material := data.table::fifelse(confirmed, material,
+                                                    assigned_class)]
   data.table::setorder(scoped, spectrum_type, source_sample_name)
   scoped
 }
@@ -355,8 +374,15 @@ reference_validate_dataset_metadata_values <- function(object,
   apply_rule <- verified | generic
   promotion_rows <- rows[apply_rule]
   selected <- retained[apply_rule]
-  values <- list(rules$assigned_class[selected], rules$assigned_class[selected],
-                 rules$assigned_type[selected], rules$assigned_group[selected])
+  assigned_class <- rules$assigned_class[selected]
+  material <- as.character(metadata$material[promotion_rows])
+  keep_material <- !is.na(prior[apply_rule]) & prior[apply_rule] == assigned_class &
+    !is.na(material) & nzchar(trimws(material))
+  assigned_material <- rules$assigned_material
+  if (is.null(assigned_material)) assigned_material <- rules$assigned_class
+  material[!keep_material] <- assigned_material[selected[!keep_material]]
+  values <- list(material, assigned_class, rules$assigned_type[selected],
+                 rules$assigned_group[selected])
   changed <- Reduce(`|`, Map(function(column, expected) {
     existing <- as.character(metadata[[column]][promotion_rows])
     is.na(existing) | existing != expected
@@ -613,7 +639,7 @@ reference_build_dataset <- function(input_path, slug, workflow_data,
   )
   if (!is.null(material_decisions)) {
     metadata_contract$material_decisions <- digest::digest(list(
-      rule_version = "source_material_class_v1",
+      rule_version = "source_material_class_v3",
       decisions = as.list(material_decisions)
     ), algo = "sha256")
   }

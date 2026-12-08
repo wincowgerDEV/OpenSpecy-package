@@ -14,6 +14,7 @@ mineral,mineral,not plastic
 organic matter,organic matter,not plastic
 other,other,other
 other material,other material,not plastic
+synthetic verdigris (copper(ii) acetate monohydrate),other material,not plastic
 other plastic,other plastic,plastic
 phenol formaldehyde,polyphenol-formaldehyde,plastic
 peek - poly(ether ether ketone),polyetherketones,plastic
@@ -97,7 +98,7 @@ bisphenol-f diglycidyl ether epoxy resin,polydiglycidyl ethers,plastic
 poly(bis-a diglycidyl ether- alt - ethylenediamine),polydiglycidyl ethers,plastic
 poly(bis-a diglycidyl ether- alt - hexamethylenediamine),polydiglycidyl ethers,plastic
 poly(bis-a diglycidyl ether- alt - octamethylenediamine),polydiglycidyl ethers,plastic
-poly(3-hydroxybutyrate),polyesters,plastic
+poly(3-hydroxybutyrate),polyhydroxyalkanoates,plastic
 poly(4-hydroxybutyrate),polyesters,plastic
 poly(caprolactone),polyesters,plastic
 poly(ethylene naphthalate),polyesters,plastic
@@ -108,6 +109,7 @@ poly(3-butoxypropylene oxide),polyethers,plastic
 poly(3-methoxypropylene oxide),polyethers,plastic
 poly(epichlorohydrin),polyethers,plastic
 poly(ethylene glycol),polyethers,plastic
+poly(ethylene oxide),polyethers,plastic
 poly(hexamethylene oxide),polyethers,plastic
 poly(oxymethylene-oxyethylene),polyethers,plastic
 poly(oxymethylene-oxytetramethylene),polyethers,plastic
@@ -130,6 +132,7 @@ poly(1-bromo-1-butenylene) (polybromoprene),polyhalodienes,plastic
 poly(chlorotrifluoroethylene),polyhaloolefins,plastic
 poly(vinyl bromide),polyhaloolefins,plastic
 poly(vinyl chloride),polyhaloolefins,plastic
+cabernard pksd 96 chlorinated polymer,polyhaloolefins,plastic
 poly(vinyl fluoride),polyhaloolefins,plastic
 poly(vinylidene chloride),polyhaloolefins,plastic
 poly(vinylidene fluoride),polyhaloolefins,plastic
