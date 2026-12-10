@@ -1111,6 +1111,28 @@ test("Recalculate Preview materializes staged spectra before Run", async ({ page
   const activeHover = await page.locator("#heatmapA").evaluate((plot) =>
     JSON.stringify(plot.data?.[0]?.text)
   );
+  const previousHistogram = await page.locator("#snr_plot").evaluate((plot) =>
+    JSON.stringify(plot.data?.[0]?.x)
+  );
+  await selectizeOption(page, "signal_selection", "SNiff");
+  await preview.click();
+  await expect(
+    page.locator("#map_color + .selectize-control .selectize-input .item")
+  ).toHaveText("SNiff", { timeout: 30000 });
+  await expect.poll(async () => page.locator("#snr_plot").evaluate((plot) =>
+    JSON.stringify(plot.data?.[0]?.x)
+  ), { timeout: 30000 }).not.toBe(previousHistogram);
+  await expect.poll(async () => page.locator("#heatmapA").evaluate((plot) =>
+    JSON.stringify(plot.data?.[0]?.text)
+  ), { timeout: 30000 }).toContain("SNiff:");
+  const sniffValues = await page.locator("#snr_plot").evaluate((plot) =>
+    Array.from(plot.data?.[0]?.x ?? []).filter(Number.isFinite)
+  );
+  expect(sniffValues.length).toBeGreaterThan(0);
+  expect(sniffValues.every((value) => value > 0)).toBe(true);
+  await page.locator("#snr_preview_container").screenshot({
+    path: testInfo.outputPath("local-sniff-preview.png"),
+  });
   expect(activeHover).toContain("Signal Times Noise:");
   await expect(page.locator("#threshold_decision")).not.toBeChecked();
   expect(severeErrors).toEqual([]);

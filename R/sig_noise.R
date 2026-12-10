@@ -13,6 +13,7 @@
 #' noise), \code{"run_sig_over_noise"} (absolute value of signal /
 #' noise where signal is estimated as the max intensity and noise is
 #' estimated as the height of a low intensity region.),
+#' \code{"SNiff"} (calibrated amplitude SNR from spectral differences),
 #' \code{"breakpoint_snr"} (ratio between the upper and lower groups around
 #' the exact least-squares breakpoint in sorted absolute amplitudes),
 #' \code{"log_tot_sig"} (sum of the inverse log intensities, useful for spectra  in log units),
@@ -42,6 +43,30 @@
 #' A numeric vector containing the calculated metric for each spectrum in the
 #' \code{OpenSpecy} object or logical value if threshold is set describing if
 #' the numbers where above or equal to (TRUE) the threshold.
+#'
+#' @details
+#' \code{SNiff} estimates amplitude signal-to-noise from spectral differences.
+#' Signal uses intensity differences over the native lag nearest 24 cm^-1,
+#' using the shorter lag for ties, and the same differences after subtracting
+#' a centered moving mean with a half-width near 18 cm^-1. SNiff takes the 95th
+#' percentile of the centered absolute values of each signal and combines them
+#' in a weighted geometric mean (0.15 original, 0.85 locally adjusted). Noise
+#' uses the median absolute deviation of adjacent third differences.
+#' Both terms are scaled for Gaussian white noise. The ratio is multiplied
+#' by a factor fitted at median band spacings of 2, 4, 8, and 16 cm^-1, then
+#' mapped to SNR by log-log interpolation of the synthetic IR and Raman
+#' calibration, clamped to its endpoints. Intermediate factors interpolate
+#' on the log scale. Spacings outside 2--16 cm^-1 use the nearest fitted factor.
+#'
+#' SNiff works directly on the input wavenumbers and is invariant to a
+#' constant offset and positive gain. Use amplitude spectra. Strong structured
+#' baselines and wide band spacing can affect the estimate.
+#' Differences skip gaps wider than 1.5 times the median spacing. With
+#' \code{na.rm = TRUE}, they also skip missing or non-finite intensities and
+#' the moving mean stays within each contiguous run. The result is \code{NA}
+#' for a range shorter than 30 cm^-1, if fewer than two differences remain for
+#' either term, if the noise scale is zero, or if \code{na.rm = FALSE} and
+#' intensities are missing or non-finite.
 #'
 #' @seealso [restrict_range()]
 #' @examples
@@ -81,11 +106,13 @@ sig_noise.OpenSpecy <- function(x, metric = "run_sig_over_noise",
                                 sig_min = NULL, sig_max = NULL,
                                 noise_min = NULL, noise_max = NULL, abs = T,
                                 spatial_smooth = F, sigma = c(1,1), threshold = NULL, ...) {
-  x <- as_OpenSpecy(x)
+  x <- as_OpenSpecy(x, compute_file_id = !isTRUE(metric == "SNiff"))
 
   values <- if (metric == "run_sig_over_noise") {
     .run_sig_over_noise_matrix(x$spectra, step = step, prob = prob,
                                na.rm = na.rm)
+  } else if (metric == "SNiff") {
+    .sniff_matrix(x$spectra, x$wavenumber, na.rm = na.rm)
   } else if (metric == "breakpoint_snr") {
     .breakpoint_snr_matrix(x$spectra, na.rm = na.rm)
   } else if (metric == "entropy") {
@@ -118,6 +145,168 @@ sig_noise.OpenSpecy <- function(x, metric = "run_sig_over_noise",
   else {
     return(values)
   }
+}
+
+.sig_noise_calibration_version <- function(metric) {
+  if (identical(metric, "SNiff")) 4L else NULL
+}
+
+.sniff_matrix <- function(spectra, wavenumber, na.rm = TRUE) {
+  values <- rep(NA_real_, ncol(spectra))
+  spacing <- diff(wavenumber)
+  n <- length(wavenumber)
+  if (n < 5L || any(!is.finite(wavenumber)) || any(spacing <= 0) ||
+      wavenumber[n] - wavenumber[1L] < 30) return(values)
+
+  step <- stats::median(spacing)
+  # At 16 cm^-1, the equally close lags are 16 and 32 cm^-1. Use 16.
+  lag <- max(1, ceiling(24 / step - .5 - sqrt(.Machine$double.eps)))
+  if (lag > n - 2L) return(values)
+  lag <- as.integer(lag)
+  radius <- max(1, floor(18 / step + .5))
+  gaps <- c(0L, cumsum(spacing > 1.5 * step))
+  first <- seq_len(n - lag)
+  third <- seq_len(n - 3L)
+  first_gap <- gaps[first + lag] != gaps[first]
+  third_gap <- gaps[third + 3L] != gaps[third]
+
+  calibration <- .sniff_calibration(step)
+  log_multiplier <- .sniff_log_multiplier(step)
+  signal_scale <- sqrt(2) * stats::qnorm(.975)
+  noise_scale <- sqrt(20) * stats::qnorm(.75)
+  batch_size <- min(2000L, max(1, floor(2e6 / n)))
+  batches <- split(seq_len(ncol(spectra)), ceiling(seq_len(ncol(spectra)) / batch_size))
+  for (cols in batches) {
+    y <- spectra[, cols, drop = FALSE]
+    missing <- !is.finite(y)
+    if (any(missing)) {
+      observed <- n - colSums(missing)
+      usable <- if (na.rm) observed >= 5L else observed == n
+      cols <- cols[usable]
+      if (!length(cols)) next
+      y[missing] <- NA_real_
+      if (!all(usable)) {
+        y <- y[, usable, drop = FALSE]
+        missing <- missing[, usable, drop = FALSE]
+      }
+    }
+
+    first_diff <- matrixStats::colDiffs(y, lag = lag, useNames = FALSE)
+    third_diff <- matrixStats::colDiffs(y, differences = 3L, useNames = FALSE)
+    if (any(first_gap)) first_diff[first_gap, ] <- NA_real_
+    if (any(third_gap)) third_diff[third_gap, ] <- NA_real_
+    if (lag > 1L && any(missing)) {
+      # Endpoints are handled by colDiffs. The prefix counts detect missing
+      # interior bands without rescanning the matrix for each lag offset.
+      absent <- matrixStats::colCumsums(missing * 1L, useNames = FALSE)
+      first_diff[absent[first + lag - 1L, , drop = FALSE] >
+                   absent[first, , drop = FALSE]] <- NA_real_
+    }
+    first_diff[!is.finite(first_diff)] <- NA_real_
+    third_diff[!is.finite(third_diff)] <- NA_real_
+    if (anyNA(first_diff) || anyNA(third_diff)) {
+      enough <- (nrow(first_diff) - colSums(is.na(first_diff))) >= 2L &
+        (nrow(third_diff) - colSums(is.na(third_diff))) >= 2L
+      if (!any(enough)) next
+      if (!all(enough)) {
+        cols <- cols[enough]
+        first_diff <- first_diff[, enough, drop = FALSE]
+        third_diff <- third_diff[, enough, drop = FALSE]
+      }
+    }
+    residual <- .sniff_local_residual(first_diff, radius)
+    signal <- .sniff_signal_q95(first_diff) / signal_scale
+    adjusted_signal <- .sniff_signal_q95(residual) / signal_scale
+    noise <- matrixStats::colMads(third_diff, constant = 1, na.rm = TRUE,
+                                 useNames = FALSE) / noise_scale
+    valid <- is.finite(signal) & is.finite(adjusted_signal) &
+      is.finite(noise) & noise > 0
+    if (!any(valid)) next
+    effective_log_ratio <- .15 * log(signal[valid]) +
+      .85 * log(adjusted_signal[valid]) - log(noise[valid]) + log_multiplier
+    values[cols[valid]] <- exp(stats::approx(
+      calibration$log_ratio, calibration$log_snr, xout = effective_log_ratio,
+      rule = 2, ties = "ordered"
+    )$y)
+  }
+  values
+}
+
+.sniff_signal_q95 <- function(differences) {
+  n <- nrow(differences)
+  center <- matrixStats::colMedians(differences, na.rm = TRUE, useNames = FALSE)
+  amplitude <- abs(differences - rep(center, each = n))
+  cols <- seq_len(ncol(amplitude))
+  sizes <- rep.int(n, length(cols))
+  if (anyNA(amplitude)) {
+    missing <- is.na(amplitude)
+    sizes <- n - colSums(missing)
+    # Move missing values beyond the observed order statistics.
+    amplitude[missing] <- Inf
+  }
+  groups <- split(cols[sizes > 0L], sizes[sizes > 0L])
+  out <- rep(NA_real_, length(cols))
+  for (group in groups) {
+    rank <- 1 + (sizes[group[1L]] - 1) * .95
+    low <- floor(rank)
+    a <- matrixStats::colOrderStats(amplitude, cols = group, which = low,
+                                   useNames = FALSE)
+    fraction <- rank - low
+    if (fraction > 0) {
+      b <- matrixStats::colOrderStats(amplitude, cols = group, which = low + 1L,
+                                     useNames = FALSE)
+      a <- (1 - fraction) * a + fraction * b
+    }
+    out[group] <- a
+  }
+  out
+}
+
+.sniff_local_residual <- function(differences, radius) {
+  n <- nrow(differences)
+  rows <- seq_len(n)
+  lower <- pmax(0L, rows - radius - 1L)
+  upper <- pmin(n, rows + radius)
+  if (!anyNA(differences)) {
+    prefix <- rbind(0, matrixStats::colCumsums(differences, useNames = FALSE))
+    return(differences -
+             (prefix[upper + 1L, , drop = FALSE] - prefix[lower + 1L, , drop = FALSE]) /
+             (upper - lower))
+  }
+
+  out <- differences
+  missing <- is.na(differences)
+  common <- which(rowSums(missing) == ncol(differences))
+  shared <- colSums(missing) == length(common)
+  if (any(shared)) {
+    values <- differences[, shared, drop = FALSE]
+    values[common, ] <- 0
+    observed <- setdiff(rows, common)
+    window <- .sniff_residual_window(observed, common, lower, upper)
+    prefix <- rbind(0, matrixStats::colCumsums(values, useNames = FALSE))
+    out[observed, shared] <- values[observed, , drop = FALSE] -
+      (prefix[window$hi + 1L, , drop = FALSE] - prefix[window$lo + 1L, , drop = FALSE]) /
+      (window$hi - window$lo)
+  }
+  for (column in which(!shared)) {
+    values <- differences[, column]
+    absent <- which(missing[, column])
+    observed <- which(!missing[, column])
+    window <- .sniff_residual_window(observed, absent, lower, upper)
+    values[absent] <- 0
+    prefix <- c(0, cumsum(values))
+    out[observed, column] <- values[observed] -
+      (prefix[window$hi + 1L] - prefix[window$lo + 1L]) / (window$hi - window$lo)
+  }
+  out
+}
+
+.sniff_residual_window <- function(observed, absent, lower, upper) {
+  # Each mean is confined to the measured run containing its center.
+  boundaries <- c(0L, absent, length(lower) + 1L)
+  run <- findInterval(observed, boundaries)
+  list(lo = pmax(lower[observed], boundaries[run]),
+       hi = pmin(upper[observed], boundaries[run + 1L] - 1L))
 }
 
 .breakpoint_snr_matrix <- function(spectra, na.rm = TRUE) {

@@ -2072,6 +2072,12 @@ test_that("bundled app correction and quality helpers preserve auditable state",
   expect_identical(alternate_signal$metric, "signal_times_noise")
   expect_match(alternate_signal$description, "Signal times noise",
                fixed = TRUE)
+  sniff <- env$app_threshold_quality_report(
+    "a", snr_value = 5, snr_threshold = 4, signal_metric = "SNiff"
+  )
+  expect_identical(env$app_signal_metric_label("SNiff"), "SNiff")
+  expect_identical(sniff$metric, "sniff")
+  expect_match(sniff$description, "SNiff", fixed = TRUE)
   expect_error(
     env$app_threshold_quality_report(
       "a", snr_value = 5, snr_threshold = Inf

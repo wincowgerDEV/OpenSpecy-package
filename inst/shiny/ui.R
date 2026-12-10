@@ -345,6 +345,7 @@ advanced_controls <- tagList(
       "signal_selection", "Signal Thresholding Technique",
       choices = c(
         "Signal Over Noise" = "run_sig_over_noise",
+        "SNiff" = "SNiff",
         "Signal Times Noise" = "sig_times_noise",
         "Total Signal" = "log_tot_sig"
       )
@@ -367,6 +368,7 @@ advanced_controls <- tagList(
       "Signal/Noise Basis chooses what collapsing uses to decide which pixels are eligible: Raw / Spatially Smoothed uses the uploaded spectra, the selected Intensity Adjustment, optional Spatial Smooth, and active Range Selection, and it never Min-Max normalizes. Fully Processed applies the complete enabled preprocessing recipe, including Min-Max Normalize when that switch is on; file-backed maps do this in bounded chunks.",
       "Minimum and Maximum Value define a strict accepted interval on the selected metric scale: values must be greater than the minimum and less than the maximum. The histogram draws both current thresholds.",
       "Signal Over Noise is a local peak-to-noise ratio, Signal Times Noise emphasizes absolute response, and Total Signal sums intensity. Larger values are not interchangeable between metrics.",
+      "SNiff estimates amplitude SNR on the wavenumbers of the selected basis. It uses signal differences near 24 cm⁻¹ and adjacent third differences for noise, with a calibration fitted at 2, 4, 8, and 16 cm⁻¹. Select Raw / Spatially Smoothed when preprocessing takes spectral derivatives. Strong structured baselines can still affect the estimate.",
       "Pixels outside either bound are background only when Threshold Signal / Noise is on. Turning it off disables that black map mask but does not disable calculation of the selected metric.",
       "The preview histogram and Signal map update on Run or Recalculate Preview. A new upload resets the preview until the first calculation."
     )

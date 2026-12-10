@@ -206,7 +206,7 @@ automate_particle_analysis.FileSpecs <- function(
     stop("the FileSpecs axis does not overlap the particle S/N ranges",
          call. = FALSE)
   }
-  cache_key <- digest::digest(list(
+  cache_settings <- list(
     schema = "filespec-particle-collapse-4", source = x$source$id,
     view = x$view, metric = metric, abs = abs,
     strategy = particle_id_strategy,
@@ -222,7 +222,9 @@ automate_particle_analysis.FileSpecs <- function(
       process_args
     } else NULL,
     material_col = material_col, library_id_col = library_id_col
-  ))
+  )
+  cache_settings$calibration_version <- .sig_noise_calibration_version(metric)
+  cache_key <- digest::digest(cache_settings)
   cache_file <- .filespec_cache_path(x, "particle-collapse", cache_key)
   cached <- if (file.exists(cache_file)) {
     tryCatch(readRDS(cache_file), error = function(e) NULL)

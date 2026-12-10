@@ -2870,6 +2870,7 @@ app_match_value_label <- function(model_library = FALSE) {
 app_signal_metric_label <- function(metric) {
   labels <- c(
     run_sig_over_noise = "Signal Over Noise",
+    SNiff = "SNiff",
     sig_times_noise = "Signal Times Noise",
     log_tot_sig = "Total Signal"
   )
@@ -5612,11 +5613,12 @@ app_threshold_quality_report <- function(
 
   signal_details <- switch(
     match.arg(signal_metric, c(
-      "run_sig_over_noise", "sig_times_noise", "log_tot_sig"
+      "run_sig_over_noise", "SNiff", "sig_times_noise", "log_tot_sig"
     )),
     run_sig_over_noise = list(
       label = "Signal-to-noise ratio", metric = "snr"
     ),
+    SNiff = list(label = "SNiff", metric = "sniff"),
     sig_times_noise = list(
       label = "Signal times noise", metric = "signal_times_noise"
     ),

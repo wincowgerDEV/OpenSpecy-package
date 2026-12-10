@@ -634,6 +634,7 @@ specs_metadata <- function(x, index = NULL, columns = NULL) {
     reason_levels = c("foreground", "below_minimum", "above_maximum",
                       "nonfinite"), policy = policy, basis = as.character(basis)
   )
+  background$calibration_version <- .sig_noise_calibration_version(policy$metric)
   out <- Specs(x$variables, values, coords, metadata,
                attributes = .specs_attrs(x, list(background = background)))
   .append_specs_transformation(out, list(

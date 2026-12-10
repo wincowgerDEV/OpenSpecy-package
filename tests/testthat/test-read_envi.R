@@ -100,6 +100,13 @@ test_that("ENVI ZIP members stream without a full extraction directory", {
   )
   expect_s3_class(compact, "Specs")
   expect_true(check_Specs(compact))
+  expect_null(attr(compact, "background")$calibration_version)
+
+  sniff <- read_zip(archive, representation = "Specs", background_filter =
+                     specs_background_filter(metric = "SNiff", minimum = -Inf))
+  expect_identical(attr(sniff, "background")$calibration_version, 4L)
+  expect_equal(attr(sniff, "background")$signal_to_noise,
+               unname(sig_noise(reference, metric = "SNiff")), tolerance = 1e-10)
   expect_true(file.exists(sentinel))
 })
 

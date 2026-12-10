@@ -1,5 +1,14 @@
 # OpenSpecy 2.0.3
 
+- `sig_noise(metric = "SNiff")` and the Shiny signal thresholding selector
+  offer an amplitude SNR estimate based on 24 cm⁻¹ and third differences,
+  calibrated using synthetic IR and Raman spectra. The calibration downweights
+  slow variation in the first differences, reducing the high-score plateau
+  and lowering error under strong structured baselines on held-out spectra.
+  SNiff now uses the input wavenumbers for both differences, with a signal
+  lag near 24 cm⁻¹ and a ratio multiplier fitted at 2, 4, 8, and 16 cm⁻¹.
+  It processes maps in bounded blocks and refreshes cached scores for the new
+  calibration.
 - Reference builds preserve chemical letter case in `molecule_smiles` during
   metadata cleanup.
 - `match_spec()` now prints one console line per completed batch when

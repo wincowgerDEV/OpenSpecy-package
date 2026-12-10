@@ -40,6 +40,7 @@ signal times noise), \code{"sig_over_noise"} (absolute value of signal /
 noise), \code{"run_sig_over_noise"} (absolute value of signal /
 noise where signal is estimated as the max intensity and noise is
 estimated as the height of a low intensity region.),
+\code{"SNiff"} (calibrated amplitude SNR from spectral differences),
 \code{"breakpoint_snr"} (ratio between the upper and lower groups around
 the exact least-squares breakpoint in sorted absolute amplitudes),
 \code{"log_tot_sig"} (sum of the inverse log intensities, useful for spectra  in log units),
@@ -86,6 +87,30 @@ the numbers where above or equal to (TRUE) the threshold.
 \description{
 This function calculates common signal and noise metrics for \code{OpenSpecy}
 objects.
+}
+\details{
+\code{SNiff} estimates amplitude signal-to-noise from spectral differences.
+Signal uses intensity differences over the native lag nearest 24 cm^-1,
+using the shorter lag for ties, and the same differences after subtracting
+a centered moving mean with a half-width near 18 cm^-1. SNiff takes the 95th
+percentile of the centered absolute values of each signal and combines them
+in a weighted geometric mean (0.15 original, 0.85 locally adjusted). Noise
+uses the median absolute deviation of adjacent third differences.
+Both terms are scaled for Gaussian white noise. The ratio is multiplied
+by a factor fitted at median band spacings of 2, 4, 8, and 16 cm^-1, then
+mapped to SNR by log-log interpolation of the synthetic IR and Raman
+calibration, clamped to its endpoints. Intermediate factors interpolate
+on the log scale. Spacings outside 2--16 cm^-1 use the nearest fitted factor.
+
+SNiff works directly on the input wavenumbers and is invariant to a
+constant offset and positive gain. Use amplitude spectra. Strong structured
+baselines and wide band spacing can affect the estimate.
+Differences skip gaps wider than 1.5 times the median spacing. With
+\code{na.rm = TRUE}, they also skip missing or non-finite intensities and
+the moving mean stays within each contiguous run. The result is \code{NA}
+for a range shorter than 30 cm^-1, if fewer than two differences remain for
+either term, if the noise scale is zero, or if \code{na.rm = FALSE} and
+intensities are missing or non-finite.
 }
 \examples{
 data("raman_hdpe")

@@ -282,6 +282,9 @@ read_envi <- function(file, header = NULL,
     source_id = paste(rep(seq_len(ny) - 1L, each = nx),
                       rep(seq_len(nx) - 1L, times = ny), sep = "_")
   )
+  if (!is.null(background)) {
+    background$calibration_version <- .sig_noise_calibration_version(background$policy$metric)
+  }
   out <- Specs(
     variables = wavenumbers, values = values, coords = coords,
     metadata = data.table::data.table(value_id = value_ids),

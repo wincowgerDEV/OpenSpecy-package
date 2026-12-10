@@ -1824,6 +1824,7 @@ observeEvent(input$run_analysis, {
 
   signal_to_noise <- reactive({
     source <- spatial_data()
+    metric <- effective_signal_selection()
     if(inherits(source, "FileSpecs")) {
       settings <- current_processing_settings()
       fully_processed <- identical(input$signal_basis, "fully_processed")
@@ -1853,7 +1854,7 @@ observeEvent(input$run_analysis, {
       values <- OpenSpecy:::.filespec_particle_snr(
         source, index = index,
         bands = snr_bands,
-        metric = effective_signal_selection(), abs = FALSE,
+        metric = metric, abs = FALSE,
         spectral_smooth = isTRUE(input$spatial_decision),
         sigma1 = rep(as.numeric(input$sigma), 3L),
         chunk_size = 8192L,
@@ -1868,13 +1869,36 @@ observeEvent(input$run_analysis, {
       names(values) <- index$source_id
       return(values)
     }
+    compact_metric_change <- FALSE
     if(is_Specs(source)) {
       background <- attr(source, "background")
+      policy <- background$policy
+      compact_metric_change <- identical(metric, "SNiff") ||
+        identical(policy$metric, "SNiff")
       if(!is.null(background) && length(background$signal_to_noise) ==
          specs_source_count(source)) {
-        values <- background$signal_to_noise
-        names(values) <- specs_coordinates(source)$source_id
-        return(values)
+        compatible <- !compact_metric_change || (
+          identical(policy$metric, metric) &&
+            identical(background$calibration_version,
+                      OpenSpecy:::.sig_noise_calibration_version(metric)) &&
+            !identical(input$signal_basis, "fully_processed") &&
+            !isTRUE(input$range_decision) &&
+            identical(policy$sigma, if(isTRUE(input$spatial_decision)) {
+              rep(as.numeric(input$sigma), 3L)
+            }) &&
+            identical(policy$intensity_type, if(isTRUE(input$intensity_decision)) {
+              input$intensity_corr
+            })
+        )
+        if(compatible) {
+          values <- background$signal_to_noise
+          names(values) <- specs_coordinates(source)$source_id
+          return(values)
+        }
+      }
+      if(compact_metric_change && ncol(source$values) == 0L) {
+        source_ids <- specs_coordinates(source, columns = "source_id")$source_id
+        return(stats::setNames(rep(NA_real_, length(source_ids)), source_ids))
       }
     }
     basis <- signal_to_noise_basis()
@@ -1883,8 +1907,15 @@ observeEvent(input$run_analysis, {
     }
     values <- sig_noise(
       basis, step = 10,
-      metric = effective_signal_selection(), abs = FALSE
+      metric = metric, abs = FALSE
     )
+    if(compact_metric_change) {
+      coordinates <- specs_coordinates(source, columns = c("source_id", "value_id"))
+      # Suppressed spectra have no corresponding retained value column.
+      return(stats::setNames(values[match(coordinates$value_id,
+                                         colnames(basis$spectra))],
+                             coordinates$source_id))
+    }
     names(values) <- colnames(basis$spectra)
     values
   })
@@ -3190,7 +3221,7 @@ observeEvent(input$run_analysis, {
   # threshold owner controls only whether its bounds reject/black out pixels.
   effective_signal_selection <- reactive({
       metric <- as.character(input$signal_selection)[1L]
-      valid <- c("run_sig_over_noise", "sig_times_noise", "log_tot_sig")
+      valid <- c("run_sig_over_noise", "SNiff", "sig_times_noise", "log_tot_sig")
       if(is.na(metric) || !metric %in% valid) "run_sig_over_noise" else metric
   })
 
