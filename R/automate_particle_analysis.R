@@ -35,6 +35,10 @@
 #' @param spectral_smooth,sigma1 apply 3D Gaussian smoothing to spectral maps;
 #' file readers apply this while reading and in-memory maps are smoothed after
 #' coercion.
+#' @param stripe_correction logical. Apply [correct_ftir_stripes()] to the native
+#'   absorbance raster before optional Gaussian smoothing and particle
+#'   scoring. For a file-backed source, this option uses the in-memory
+#'   workflow so the correction can fit each acquisition region.
 #' @param sigma2 shape kernel passed to \code{\link{def_features}()}.
 #' @param close,close_kernel passed to \code{\link{def_features}()}.
 #' @param sn_threshold_min,sn_threshold_max signal/noise thresholds.
@@ -49,7 +53,8 @@
 #' @param remove_materials optional material labels to remove after matching.
 #' @param remove_unknown logical; remove `"unknown"` after matching.
 #' @param pixel_length map pixel length used for output dimensions.
-#' @param metric,abs signal/noise arguments passed to \code{\link{sig_noise}()}.
+#' @param metric,abs signal/noise arguments passed to [sig_noise()]. For
+#'   `metric = "SNiff"`, supply a `sn_threshold_min` on the SNiff scale.
 #' @param collapse_function function used by \code{\link{collapse_spec}()}.
 #' @param outputs character vector containing any of `"details"`, `"summary"`,
 #' `"particle_image"`, `"particle_heatmap"`,
@@ -118,7 +123,8 @@ automate_particle_analysis <- function(
     collapse_function = stats::median,
     outputs = c("details", "summary"),
     process_args = list(), specs_steps = c("pca", "kmeans"),
-    specs_centers = NULL, file_processing = c("stream", "memory"), ...) {
+    specs_centers = NULL, file_processing = c("stream", "memory"),
+    stripe_correction = FALSE, ...) {
   UseMethod("automate_particle_analysis")
 }
 
@@ -141,10 +147,12 @@ automate_particle_analysis.default <- function(
     collapse_function = stats::median,
     outputs = c("details", "summary"),
     process_args = list(), specs_steps = c("pca", "kmeans"),
-    specs_centers = NULL, file_processing = c("stream", "memory"), ...) {
+    specs_centers = NULL, file_processing = c("stream", "memory"),
+    stripe_correction = FALSE, ...) {
 
   .reject_removed_particle_args(list(...))
   file_processing <- match.arg(file_processing)
+  .validate_particle_stripe_option(stripe_correction)
   .validate_particle_sn_thresholds(sn_threshold_min, sn_threshold_max)
   sn_range <- .validate_particle_sn_range(sn_range)
   particle_id_strategy <- .normalize_particle_strategy(particle_id_strategy)
@@ -198,7 +206,7 @@ automate_particle_analysis.default <- function(
         metric = metric, abs = abs, collapse_function = collapse_function,
         outputs = outputs, process_args = process_args,
         specs_steps = specs_steps, specs_centers = specs_centers,
-        file_processing = file_processing
+        file_processing = file_processing, stripe_correction = stripe_correction
       )
       region_names <- names(result$samples)
       if (length(result$samples) == 1L) {
@@ -217,8 +225,14 @@ automate_particle_analysis.default <- function(
     }
     .particle_progress(sample_name, "read", sprintf("sample %d of %d", i,
                                                      length(samples)))
-    map <- .read_particle_sample(samples[[i]], spectral_smooth = spectral_smooth,
+    map <- .read_particle_sample(samples[[i]],
+                                 spectral_smooth = if (stripe_correction) FALSE else spectral_smooth,
                                  sigma = sigma1)
+    if (stripe_correction) {
+      .particle_progress(sample_name, "FTIR stripe correction")
+      map <- .smooth_particle_sample(correct_ftir_stripes(map), spectral_smooth,
+                                     sigma1)
+    }
     map <- .attach_particle_image(map, images, bottom_left, top_right, i,
                                   source = samples[[i]])
 
@@ -367,6 +381,12 @@ automate_particle_analysis.default <- function(
          particle_summary_all_csv = summary_all),
     class = c("OpenSpecyParticleAnalysis", "list")
   )
+}
+
+.validate_particle_stripe_option <- function(value) {
+  if (!is.logical(value) || length(value) != 1L || is.na(value)) {
+    stop("'stripe_correction' must be TRUE or FALSE.", call. = FALSE)
+  }
 }
 
 #' Plot a recorded particle-analysis diagnostic

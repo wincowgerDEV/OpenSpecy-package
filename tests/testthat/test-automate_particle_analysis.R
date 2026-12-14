@@ -756,8 +756,8 @@ test_that("removed particle arguments are absent from the public methods", {
     OpenSpecy:::automate_particle_analysis.FileSpecs
   )) {
     argument_names <- names(formals(fun))
-    expect_identical(tail(argument_names, 3L),
-                     c("specs_centers", "file_processing", "..."))
+    expect_identical(tail(argument_names, 4L),
+                     c("specs_centers", "file_processing", "stripe_correction", "..."))
     expect_false(any(c("spatial_smooth", "top_n") %in% argument_names))
   }
 })

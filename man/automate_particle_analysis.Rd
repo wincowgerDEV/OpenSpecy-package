@@ -41,6 +41,7 @@ automate_particle_analysis(
   specs_steps = c("pca", "kmeans"),
   specs_centers = NULL,
   file_processing = c("stream", "memory"),
+  stripe_correction = FALSE,
   ...
 )
 
@@ -78,6 +79,7 @@ automate_particle_analysis(
   specs_steps = c("pca", "kmeans"),
   specs_centers = NULL,
   file_processing = c("stream", "memory"),
+  stripe_correction = FALSE,
   ...
 )
 
@@ -115,6 +117,7 @@ automate_particle_analysis(
   specs_steps = c("pca", "kmeans"),
   specs_centers = NULL,
   file_processing = c("stream", "memory"),
+  stripe_correction = FALSE,
   ...
 )
 }
@@ -175,7 +178,8 @@ do not overlap the input axis stop the analysis.}
 
 \item{pixel_length}{map pixel length used for output dimensions.}
 
-\item{metric, abs}{signal/noise arguments passed to \code{\link{sig_noise}()}.}
+\item{metric, abs}{signal/noise arguments passed to \code{\link[=sig_noise]{sig_noise()}}. For
+\code{metric = "SNiff"}, supply a \code{sn_threshold_min} on the SNiff scale.}
 
 \item{collapse_function}{function used by \code{\link{collapse_spec}()}.}
 
@@ -199,6 +203,11 @@ default) reads bounded chunks and supports the file-backed strategies;
 \code{"memory"} materializes every region before using the full in-memory
 workflow. The memory mode can be faster for smaller files but requires
 enough RAM for all spectra and their analysis intermediates.}
+
+\item{stripe_correction}{logical. Apply \code{\link[=correct_ftir_stripes]{correct_ftir_stripes()}} to the native
+absorbance raster before optional Gaussian smoothing and particle
+scoring. For a file-backed source, this option uses the in-memory
+workflow so the correction can fit each acquisition region.}
 
 \item{\ldots}{catches removed legacy arguments and otherwise is reserved.}
 }

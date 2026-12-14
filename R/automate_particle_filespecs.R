@@ -17,14 +17,16 @@ automate_particle_analysis.FileSpecs <- function(
     collapse_function = stats::median,
     outputs = c("details", "summary"),
     process_args = list(), specs_steps = c("pca", "kmeans"),
-    specs_centers = NULL, file_processing = c("stream", "memory"), ...) {
+    specs_centers = NULL, file_processing = c("stream", "memory"),
+    stripe_correction = FALSE, ...) {
   .reject_removed_particle_args(list(...))
   file_processing <- match.arg(file_processing)
+  .validate_particle_stripe_option(stripe_correction)
   .validate_particle_sn_thresholds(sn_threshold_min, sn_threshold_max)
   sn_range <- .validate_particle_sn_range(sn_range)
   .filespec_validate_object(x)
   .filespec_validate_source(x, strong = FALSE)
-  if (identical(file_processing, "memory")) {
+  if (stripe_correction || identical(file_processing, "memory")) {
     views <- split_spec(x, by = "region")
     if (!length(views)) views <- list(source = x)
     if (is.null(names(views)) || any(!nzchar(names(views)))) {
@@ -74,7 +76,7 @@ automate_particle_analysis.FileSpecs <- function(
       metric = metric, abs = abs, collapse_function = collapse_function,
       outputs = outputs, process_args = process_args,
       specs_steps = specs_steps, specs_centers = specs_centers,
-      file_processing = "memory"
+      file_processing = "memory", stripe_correction = stripe_correction
     ))
   }
   strategy <- .normalize_particle_strategy(particle_id_strategy)

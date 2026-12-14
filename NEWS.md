@@ -1,5 +1,10 @@
 # OpenSpecy 2.0.3
 
+- `correct_ftir_stripes()` removes repeating detector spectra from native
+  FTIR rasters using a background-aware fit. Set `stripe_correction = TRUE`
+  in `automate_particle_analysis()` to correct a map before smoothing and
+  particle detection. Use `metric = "SNiff"` with a threshold on the SNiff
+  scale to score the corrected spectra.
 - `sig_noise(metric = "SNiff")` and the Shiny signal thresholding selector
   offer an amplitude SNR estimate based on 24 cm⁻¹ and third differences,
   calibrated using synthetic IR and Raman spectra. The calibration downweights
