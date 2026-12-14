@@ -1,5 +1,8 @@
 # OpenSpecy 2.0.3
 
+- The hosted app loads its pinned package versions before Shiny starts and
+  accepts browser-mounted spectra with Shiny 1.16. Run becomes available
+  after a file is selected.
 - On Windows, the local Shiny app skips unavailable drives when opening its
   file picker, so an empty or disconnected drive no longer prevents startup.
 - `correct_ftir_stripes()` removes repeating detector spectra from native

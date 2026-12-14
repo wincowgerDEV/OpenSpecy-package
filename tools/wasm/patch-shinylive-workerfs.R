@@ -16,6 +16,22 @@ patch_shinylive_workerfs <- function(site_dir) {
   }
 
   source <- rawToChar(readBin(bundle, what = "raw", n = file.info(bundle)$size))
+  # Shiny imports namespaces before .start_app() mounts application images.
+  # Mount our image before any bootstrap code can load a fallback dependency.
+  library_paths <- '.libPaths(c(.libPaths(), "/shinylive/webr/packages", "/shinylive/library"))'
+  mount_first <- paste(
+    'local({',
+    '  pinned <- "/shinylive/webr/packages/OpenSpecyPinned"',
+    '  webr::mount(pinned, paste0(.base_url, "packages/OpenSpecyPinned/library.data.gz"))',
+    '  .libPaths(c(pinned, .libPaths(), "/shinylive/webr/packages", "/shinylive/library"))',
+    '})', sep = "\n"
+  )
+  matches <- gregexpr(library_paths, source, fixed = TRUE)[[1L]]
+  if (length(matches) != 1L || matches[[1L]] < 0L) {
+    stop("Pinned Shinylive library initialization changed.", call. = FALSE)
+  }
+  source <- sub(library_paths, mount_first, source, fixed = TRUE)
+
   eager <- paste0(
     '"packages" in t2 && t2.packages && (n = [...n, ',
     '...t2.packages.map((a) => a.blob instanceof Blob ? ',

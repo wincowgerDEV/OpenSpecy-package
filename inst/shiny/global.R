@@ -1031,10 +1031,10 @@ app_mounted_file_info <- function(value) {
     stop("Mounted file metadata has an invalid session identifier.",
          call. = FALSE)
   }
-  fields <- lapply(c("name", "size", "type", "datapath"), function(field) {
+  fields <- lapply(c("name", "size", "type"), function(field) {
     unlist(value[[field]], use.names = FALSE)
   })
-  names(fields) <- c("name", "size", "type", "datapath")
+  names(fields) <- c("name", "size", "type")
   count <- length(fields$name)
   if(!count || any(vapply(fields, length, integer(1)) != count)) {
     stop("Mounted file metadata columns do not align.", call. = FALSE)
@@ -1048,14 +1048,17 @@ app_mounted_file_info <- function(value) {
   }
   prefix <- paste0("/tmp/openspecy-upload-", mount_id, "/")
   expected_paths <- paste0(prefix, fields$name)
-  if(!identical(as.character(fields$datapath), expected_paths)) {
+  # Older bridges supplied paths as well. Only the derived paths are used.
+  supplied_paths <- unlist(value[["datapath"]], use.names = FALSE)
+  if(!is.null(supplied_paths) &&
+     !identical(as.character(supplied_paths), expected_paths)) {
     stop("Mounted file paths escaped their session directory.", call. = FALSE)
   }
   data.frame(
     name = as.character(fields$name),
     size = as.numeric(fields$size),
     type = as.character(fields$type),
-    datapath = as.character(fields$datapath),
+    datapath = expected_paths,
     stringsAsFactors = FALSE
   )
 }

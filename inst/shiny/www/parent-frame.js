@@ -332,8 +332,7 @@
       mount_id: response.mountId,
       name: response.files.map(function (file) { return file.name; }),
       size: response.files.map(function (file) { return file.size; }),
-      type: response.files.map(function (file) { return file.type; }),
-      datapath: response.files.map(function (file) { return file.datapath; })
+      type: response.files.map(function (file) { return file.type; })
     };
   }
 

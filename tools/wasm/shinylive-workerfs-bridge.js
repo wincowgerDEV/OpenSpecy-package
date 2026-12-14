@@ -89,7 +89,6 @@ window.addEventListener("message", async (event) => {
         name: names[index],
         size: file.size,
         type: file.type || "application/octet-stream",
-        datapath: `${mountpoint}/${names[index]}`,
       })),
     });
   } catch (error) {

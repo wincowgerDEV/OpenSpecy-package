@@ -148,10 +148,16 @@ test_that("hosted mounted-file metadata stays inside its session mount", {
   expect_s3_class(info, "data.frame")
   expect_identical(info$name, payload$name)
   expect_identical(info$datapath, payload$datapath)
+  # Shiny reserves datapath for uploads written by its own file handler.
+  payload$datapath <- NULL
+  expect_identical(env$app_mounted_file_info(payload), info)
+  unsafe_name <- payload
+  unsafe_name$name[[1L]] <- "../map.hdr"
+  expect_error(env$app_mounted_file_info(unsafe_name), "safe")
   expect_true(env$app_validate_upload_size(info)$ok)
 
   escaped <- payload
-  escaped$datapath[[1L]] <- "/tmp/map.hdr"
+  escaped$datapath <- c("/tmp/map.hdr", info$datapath[[2L]])
   expect_error(env$app_mounted_file_info(escaped), "escaped")
   collision <- payload
   collision$name <- c("map.dat", "MAP.DAT")

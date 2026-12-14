@@ -142,6 +142,15 @@ pinned <- Filter(function(x) {
 if (length(pinned) != 1L) {
   fail("Shinylive metadata does not mount the pinned OpenSpecy library image.")
 }
+image_url <- gsub("\\\\", "/", pinned[[1]]$path)
+early_mount <- sprintf('webr::mount(pinned, paste0(.base_url, "%s"))', image_url)
+mountpoint <- sprintf('pinned <- "/shinylive/webr/packages/%s"',
+                      pinned[[1]]$name)
+if (!grepl(early_mount, bundle_text, fixed = TRUE) ||
+    !grepl(mountpoint, bundle_text, fixed = TRUE) ||
+    !grepl('.libPaths(c(pinned, .libPaths()', bundle_text, fixed = TRUE)) {
+  fail("Shinylive bootstrap does not mount the packaged image at startup.")
+}
 for (asset in pinned[[1]]$assets) {
   need_file(file.path(site_dir, "shinylive", "webr", "packages",
                       pinned[[1]]$name, asset$filename))
