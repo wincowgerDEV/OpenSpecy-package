@@ -1,5 +1,7 @@
 # OpenSpecy 2.0.3
 
+- On Windows, the local Shiny app skips unavailable drives when opening its
+  file picker, so an empty or disconnected drive no longer prevents startup.
 - `correct_ftir_stripes()` removes repeating detector spectra from native
   FTIR rasters using a background-aware fit. Set `stripe_correction = TRUE`
   in `automate_particle_analysis()` to correct a map before smoothing and

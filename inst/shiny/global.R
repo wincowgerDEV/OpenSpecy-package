@@ -1112,15 +1112,19 @@ app_local_roots <- function() {
     candidates <- paste0(LETTERS, ":/")
     paths <- candidates[dir.exists(candidates)]
     names(paths) <- sub(":/$", "", paths)
+    # Windows can report an empty or disconnected drive as an existing directory.
+    paths <- vapply(paths, function(path) {
+      tryCatch(normalizePath(path, winslash = "/", mustWork = TRUE),
+               error = function(e) NA_character_)
+    }, character(1))
+    paths <- paths[!is.na(paths)]
   } else {
-    paths <- c(root = "/")
+    paths <- c(root = normalizePath("/", winslash = "/", mustWork = TRUE))
   }
   if(!length(paths)) {
     stop("No readable local filesystem roots were found.", call. = FALSE)
   }
-  stats::setNames(
-    normalizePath(paths, winslash = "/", mustWork = TRUE), names(paths)
-  )
+  paths
 }
 
 # data.table::fread() memory-maps filename inputs. webR's 32-bit runtime cannot

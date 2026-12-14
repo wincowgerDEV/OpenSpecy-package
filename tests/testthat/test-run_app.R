@@ -190,6 +190,19 @@ test_that("local file pickers preserve normalized direct paths", {
   on.exit(setwd(old_wd), add = TRUE)
   sys.source(file.path(app_path, "global.R"), envir = env)
 
+  # Windows can list a drive even when its device cannot resolve a path.
+  env$.Platform <- .Platform
+  env$.Platform$OS.type <- "windows"
+  env$dir.exists <- function(paths) paths %in% c("C:/", "D:/", "E:/")
+  env$normalizePath <- function(path, winslash, mustWork) {
+    if("D:/" %in% path) stop("The device is not ready")
+    path
+  }
+  expect_identical(env$app_local_roots(), c(C = "C:/", E = "E:/"))
+  env$dir.exists <- function(paths) paths == "D:/"
+  expect_error(env$app_local_roots(), "No readable local filesystem roots")
+  rm(list = c(".Platform", "dir.exists", "normalizePath"), envir = env)
+
   workspace_file <- normalizePath(
     file.path(old_wd, "test-run_app.R"), winslash = "/", mustWork = TRUE
   )
