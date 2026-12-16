@@ -133,14 +133,19 @@ function(input, output, session) {
     }
     settings_defaults(defaults)
   }, once = TRUE)
+  particle_strategy <- reactive({
+    if(!isTRUE(input$collapse_decision)) return(NULL)
+    input$particle_id_strategy
+  })
   settings_signature <- reactive({
     analysis_ids <- setdiff(
-      app_user_metadata_input_ids,
+      setdiff(app_user_metadata_input_ids, "particle_id_strategy"),
       c(app_live_display_input_ids, app_quantification_builder_input_ids)
     )
     settings <- stats::setNames(
       lapply(analysis_ids, function(id) input[[id]]), analysis_ids
     )
+    settings$particle_id_strategy <- particle_strategy()
     settings <- app_effective_range_settings(settings, range_definitions())
     crop_ids <- c(
       "xy_crop_x_min", "xy_crop_x_max",
@@ -377,12 +382,26 @@ function(input, output, session) {
   #Read Data ----
 # Local native/shinyFiles direct paths and hosted WORKERFS mounts enter this
 # function as the same four-column file table and converge before read_any().
+# Only preprocessed$data owns the raw map. Keep a small session-local key
+# so changing processing settings does not read and hash it again.
+loaded_h5_key <- reactiveVal(NULL)
 read_uploaded_files <- function(file_info, mounted = FALSE) {
+  key <- NULL
+  if(!mounted && isTRUE(input$load_entire_map) && nrow(file_info) == 1L &&
+     grepl("\\.(h5|hdf5)$", file_info$datapath, ignore.case = TRUE)) {
+    info <- file.info(file_info$datapath)
+    if(!anyNA(info[c("size", "mtime", "ctime")])) {
+      key <- list(file_info$datapath, info$size, info$mtime, info$ctime)
+    }
+  }
+  reuse <- !is.null(key) && identical(key, loaded_h5_key()) &&
+    !is.null(preprocessed$data)
+  loaded_h5_key(NULL)
   started <- proc.time()[["elapsed"]]
   data_click$plot <- 1
   data_click$pixel <- 1
   data_click$table <- 1
-  preprocessed$data <- NULL
+  if(!reuse) preprocessed$data <- NULL
   inspection_source_gate(NULL)
   heatmap_events_ready(FALSE)
   session$sendCustomMessage("openspecy-heatmap-pending", list())
@@ -422,7 +441,7 @@ read_uploaded_files <- function(file_info, mounted = FALSE) {
   }
 
   load_entire_map <- isTRUE(input$load_entire_map)
-  analysis_phase(
+  if(!reuse) analysis_phase(
     if(load_entire_map) "Reading entire map into memory" else
       "Reading spectra",
     paste0(
@@ -438,7 +457,7 @@ read_uploaded_files <- function(file_info, mounted = FALSE) {
     8
   )
       
-      rout <- tryCatch(expr = {
+      rout <- if(reuse) preprocessed$data else tryCatch(expr = {
           serialized_rds <- nrow(file_info) == 1L &&
             grepl("\\.rds$", file_info$name[[1L]], ignore.case = TRUE)
           # Serialized OpenSpecy objects are already materialized. Their S/N
@@ -446,6 +465,7 @@ read_uploaded_files <- function(file_info, mounted = FALSE) {
           # constructing a compact-reader policy here is both unnecessary and
           # made particle-RDS round trips depend on the installed reader API.
           background_policy <- if(isTRUE(input$threshold_decision) &&
+                                     !identical(particle_strategy(), "correlation") &&
                                      !serialized_rds) {
             specs_background_filter(
               metric = effective_signal_selection(), minimum = MinSNR(),
@@ -485,7 +505,8 @@ read_uploaded_files <- function(file_info, mounted = FALSE) {
               paths = file_info$datapath, mounted = mounted,
               representation = if(load_entire_map) "OpenSpecy" else "Specs",
               background_filter = reader_background_policy,
-              spectral_smooth = isTRUE(input$spatial_decision),
+              # Dense maps are smoothed once by spatial_data() after crop.
+              spectral_smooth = !load_entire_map && isTRUE(input$spatial_decision),
               sigma = rep(as.numeric(input$sigma), 3L)
             )
           }
@@ -566,7 +587,9 @@ read_uploaded_files <- function(file_info, mounted = FALSE) {
       
       if(!inherits(rout, "simpleError") && is_OpenSpecy(rout) &&
          all(!grepl("(\\.hdr$)|(\\.dat$)|(\\.zip$)", file_info$name))){
-          rout$metadata$file_name <- file_info$name
+          rout$metadata$file_name <- file_info$name[
+            !grepl("\\.(png|jpe?g)$", file_info$name, ignore.case = TRUE)
+          ]
       }
       
       if(!inherits(rout, "simpleError")){
@@ -642,27 +665,13 @@ read_uploaded_files <- function(file_info, mounted = FALSE) {
         automatic_report_gate$clear()
         ai_output_gate$clear()
         pixel_projection_gate$clear()
-        inferred_calibration <- app_source_pixel_calibration(rout)
-        extent_calibration <- if(isTRUE(input$collapse_decision)) {
-          if(is.null(inferred_calibration)) {
-            app_pixel_calibration(input$pixel_size, input$pixel_unit)
-          } else inferred_calibration
-        } else {
-          app_pixel_calibration(1, "pixel")
-        }
+        extent_calibration <- pixel_calibration()
         full_extent <- app_spatial_extent(
           rout, extent_calibration$size, extent_calibration$unit
         )
         uploaded_crop_extent(full_extent)
-        preprocessed$data <- rout
-        if(!is.null(inferred_calibration)) {
-          updateNumericInput(
-            session, "pixel_size", value = inferred_calibration$size
-          )
-          updateTextInput(
-            session, "pixel_unit", value = inferred_calibration$unit
-          )
-        }
+        if(!reuse) preprocessed$data <- rout
+        loaded_h5_key(key)
         if(identical(crop_bounds_policy(), "default") &&
            !is.null(full_extent)) {
           crop_bounds_policy("seeding")
@@ -839,17 +848,23 @@ apply_restored_settings <- function(parsed, message) {
     paste0(" Unknown columns ignored: ",
            paste(parsed$unknown, collapse = ", "), ".")
   } else ""
+  next_step <- if(is.null(active_file_info())) {
+    " Choose spectra, then click Run."
+  } else " Click Run to apply them."
   settings_import_status(list(
-    ok = TRUE,
-    message = paste0(message, " Click Run to apply them.", warning_text)
+    ok = TRUE, message = paste0(message, next_step, warning_text)
   ))
 }
 
-observeEvent(input$settings_preset, {
+# A preset may already be selected when Shiny connects. Apply it once the
+# first flush has captured the original controls for Default.
+observeEvent(list(input$settings_preset, settings_defaults()), {
+  defaults <- req(settings_defaults())
   preset <- as.character(input$settings_preset)[1L]
   if(is.na(preset) || !nzchar(preset)) return(NULL)
+  updateSelectInput(session, "settings_preset", selected = "")
   parsed <- tryCatch(
-    app_standard_settings(preset, settings_defaults()),
+    app_standard_settings(preset, defaults),
     error = identity
   )
   if(inherits(parsed, "error")) {
@@ -860,8 +875,7 @@ observeEvent(input$settings_preset, {
     match(preset, app_standard_settings_choices)
   ]
   apply_restored_settings(parsed, paste0(label, " settings loaded."))
-  updateSelectInput(session, "settings_preset", selected = "")
-}, ignoreInit = TRUE)
+})
 
 observeEvent(input$settings_csv, {
   upload <- input$settings_csv
@@ -877,7 +891,10 @@ observeEvent(input$settings_csv, {
     settings_import_status(list(ok = FALSE, message = conditionMessage(parsed)))
     return(NULL)
   }
-  apply_restored_settings(parsed, "Settings restored.")
+  message <- if(identical(snapshot$signal_selection, "log_tot_sig")) {
+    "Settings restored. Total Signal now sums intensities directly. Check the saved bounds."
+  } else "Settings restored."
+  apply_restored_settings(parsed, message)
 }, ignoreInit = TRUE)
 
 observeEvent(input$run_analysis, {
@@ -933,6 +950,7 @@ observeEvent(input$run_analysis, {
   #The matching library to use.
   libraryR <- reactive({
       req(!is.null(preprocessed$data))
+      req(isTRUE(input$identification_active))
       library <- library_source()
       if(identical(input$lib_type, "model")) return(library)
 
@@ -1305,15 +1323,6 @@ observeEvent(input$run_analysis, {
         )
       }
       corrected_source <- processed
-      report_phase(
-        "Preprocessing spectra",
-        paste0(
-          "Applying the selected preprocessing steps to ",
-          format(ncol(uploaded$spectra), big.mark = ","), " spectrum",
-          if(ncol(uploaded$spectra) == 1L) "." else "s."
-        ),
-        26
-      )
       intensity_enabled <- isTRUE(value("intensity_decision"))
       intensity_args <- if(intensity_enabled) {
         list(type = value("intensity_corr"))
@@ -1383,22 +1392,24 @@ observeEvent(input$run_analysis, {
         list()
       }
 
-      processed <- process_spec(
-        x = processed,
-        active = TRUE,
-        adj_intens = intensity_enabled,
-        adj_intens_args = intensity_args,
-        conform_spec = conform_enabled,
-        conform_spec_args = conform_args,
-        restrict_range = FALSE,
-        flatten_range = FALSE,
-        subtr_baseline = baseline_enabled,
-        subtr_baseline_args = baseline_args,
-        smooth_intens = smooth_enabled,
-        smooth_intens_args = smooth_args,
-        make_rel = value("make_rel_decision")
-      )
-      processed <- app_copy_correction_history(corrected_source, processed)
+      if(intensity_enabled || conform_enabled || baseline_enabled ||
+         smooth_enabled || isTRUE(value("make_rel_decision"))) {
+        report_phase(
+          "Preprocessing spectra",
+          paste("Applying selected steps to", format(ncol(uploaded$spectra),
+                big.mark = ","), "spectra."), 26
+        )
+        processed <- process_spec(
+          x = processed, active = TRUE,
+          adj_intens = intensity_enabled, adj_intens_args = intensity_args,
+          conform_spec = conform_enabled, conform_spec_args = conform_args,
+          restrict_range = FALSE, flatten_range = FALSE,
+          subtr_baseline = baseline_enabled, subtr_baseline_args = baseline_args,
+          smooth_intens = smooth_enabled, smooth_intens_args = smooth_args,
+          make_rel = value("make_rel_decision")
+        )
+        processed <- app_copy_correction_history(corrected_source, processed)
+      }
     }
 
     diagnostics <- list()
@@ -1813,16 +1824,29 @@ observeEvent(input$run_analysis, {
   signal_to_noise_basis <- reactive({
     req(!is.null(preprocessed$data))
     spatial <- spatial_data()
-    settings <- current_processing_settings()
     if(identical(input$signal_basis, "fully_processed")) {
-      ordinary_process(spatial, settings = settings, view_only = TRUE)
+      ordinary_process(spatial, settings = current_processing_settings(),
+                       view_only = TRUE)
     } else {
+      # Raw S/N is independent of spectral smoothing and normalization.
+      # Reading the full recipe here invalidates a whole-map scan on edits.
+      settings <- list(
+        intensity_decision = input$intensity_decision,
+        intensity_corr = input$intensity_corr,
+        range_decision = input$range_decision,
+        range_automate = input$range_automate,
+        range_artifact_ratio = input$range_artifact_ratio,
+        range_definitions = range_definitions(),
+        MinRange = input$MinRange, MaxRange = input$MaxRange
+      )
       if(is_Specs(spatial)) spatial <- decompress_spec(spatial, expand = FALSE)
       app_raw_snr_basis(spatial, settings)
     }
   })
 
   signal_to_noise <- reactive({
+    # Report work only when this reactive actually needs to recompute.
+    analysis_phase("Calculating signal/noise", "Scanning the uploaded data.", 2)
     source <- spatial_data()
     metric <- effective_signal_selection()
     if(inherits(source, "FileSpecs")) {
@@ -1924,7 +1948,10 @@ observeEvent(input$run_analysis, {
     values <- signal_to_noise()
     keep <- values > MinSNR() & values < MaxSNR()
     keep[is.na(keep)] <- FALSE
-    if(!isTRUE(input$threshold_decision)) keep[] <- TRUE
+    if(!isTRUE(input$threshold_decision) ||
+       (particle_pipeline_enabled() && identical(particle_strategy(), "correlation"))) {
+      keep[] <- TRUE
+    }
     keep
   })
 
@@ -1965,11 +1992,6 @@ observeEvent(input$run_analysis, {
       )
     }
     if(is.null(preprocessed$data)) return(invisible(NULL))
-    # First statement, before the signal_to_noise()/sig_noise() scan below:
-    # in the default configuration this function previously had no progress
-    # signal at all, so Recalculate Preview looked unresponsive until the
-    # (potentially whole-map) scan finished.
-    analysis_phase("Calculating signal/noise", "Scanning the uploaded data.", 2)
     snr_preview(signal_to_noise())
     snr_preview_signature(snr_relevant_signature())
   }
@@ -2269,6 +2291,11 @@ observeEvent(input$run_analysis, {
     object$metadata$max_cor_name <- best$library_id[index]
     object$metadata$max_cor_val <- best$match_val[index]
     object$metadata$material_class <- match_material(best$library_id[index])
+    if(particle_pipeline_enabled() && identical(particle_strategy(), "signal") &&
+       isTRUE(input$cor_threshold_decision)) {
+      scores <- object$metadata$max_cor_val
+      object$metadata$material_class[!is.finite(scores) | scores < MinCor()] <- "unknown"
+    }
     object
   }
 
@@ -2342,9 +2369,15 @@ observeEvent(input$run_analysis, {
       names(source_info)
     )
     source_signature <- source_info[, source_columns, drop = FALSE]
+    collapse <- particle_pipeline_enabled()
+    strategy <- if(collapse) particle_strategy() else NULL
+    signal_required <- collapse && strategy %in% c("signal", "signal_correlation")
+    correlation_required <- collapse && strategy %in% c("correlation", "signal_correlation")
     run_settings <- list(
-      collapse = particle_pipeline_enabled(),
-      strategy = input$particle_id_strategy,
+      group_by_correlation = collapse && !identical(strategy, "signal") &&
+        isTRUE(input$cor_threshold_decision),
+      collapse = collapse,
+      strategy = strategy,
       identification_active = isTRUE(input$identification_active),
       identification_spectrum_type = input$id_spec_type,
       identification_transformation = input$id_strategy,
@@ -2356,9 +2389,9 @@ observeEvent(input$run_analysis, {
         !identical(input$lib_type, "model") &&
         isTRUE(input$top_n_per_organization),
       identify_batch_size = identify_batch_size(),
-      threshold_active = isTRUE(input$threshold_decision),
-      correlation_active = particle_pipeline_enabled() &&
-        isTRUE(input$cor_threshold_decision),
+      threshold_active = !identical(strategy, "correlation") && isTRUE(input$threshold_decision),
+      correlation_active = collapse &&
+        isTRUE(input$identification_active) && isTRUE(input$cor_threshold_decision),
       min_snr = MinSNR(), max_snr = MaxSNR(), min_cor = MinCor(),
       signal_metric = effective_signal_selection(),
       load_entire_map = isTRUE(input$load_entire_map),
@@ -2402,11 +2435,13 @@ observeEvent(input$run_analysis, {
       use_library <- run_settings$identification_active &&
         !run_settings$model_library
       collapse <- run_settings$collapse
-      strategy <- run_settings$strategy
+      strategy <- if(signal_required || correlation_required) {
+        "collapse"
+      } else run_settings$strategy
       clustered <- collapse && strategy %in%
         c("partial_collapse", "nonspatial_collapse")
       cluster_buster <- collapse && identical(strategy, "cluster_buster_1000")
-      correlation_threshold <- run_settings$correlation_active
+      correlation_threshold <- run_settings$group_by_correlation
 
       unavailable <- function(message, mapping = NULL, partition = NULL,
                               pixel_matches = NULL) list(
@@ -2473,6 +2508,13 @@ observeEvent(input$run_analysis, {
         partition
       }
 
+      if((signal_required && !run_settings$threshold_active) ||
+         (correlation_required && !correlation_threshold)) {
+        return(unavailable(paste(
+          "Enable the thresholds named in Particle ID Strategy, then run again."
+        )))
+      }
+
       if(cluster_buster && (!run_settings$threshold_active || !use_library)) {
         return(unavailable(paste(
           "Cluster Buster 1000 requires Threshold Signal / Noise and",
@@ -2537,7 +2579,7 @@ observeEvent(input$run_analysis, {
         }
         unsupported <- character()
         if(!strategy %in% c("collapse", "cluster_buster_1000")) unsupported <- c(
-          unsupported, "use Connected Particle collapse"
+          unsupported, "choose Signal/Noise, Correlation, Signal/Noise and Correlation, or Cluster Buster 1000"
         )
         if(!identical(input$collapse_type, "Mean")) unsupported <- c(
           unsupported, "use Mean collapse"
@@ -2727,7 +2769,11 @@ observeEvent(input$run_analysis, {
           "No pixels pass the enabled signal/noise threshold."
         ))
       }
-      signal_subset <- if(is_Specs(spatial)) {
+      # Connected signal grouping consumes the spatial map and eligibility
+      # directly. Avoid copying retained spectra before collapsing them.
+      signal_subset <- if(identical(strategy, "collapse") && !correlation_threshold) {
+        NULL
+      } else if(is_Specs(spatial)) {
         decompress_spec(spatial, index = which(signal_keep))
       } else if(all(signal_keep)) spatial else {
         filter_spec(spatial, logic = signal_keep)
@@ -3016,10 +3062,10 @@ observeEvent(input$run_analysis, {
 
   output$particle_partition_status <- renderUI({
     state <- canonical_state()
-    if(is.null(state$partition)) return(NULL)
     if(!is.null(state$diagnostic)) {
       return(tags$p(class = "text-warning", state$diagnostic))
     }
+    if(is.null(state$partition)) return(NULL)
     settings <- state$partition$settings
     if(is.null(settings)) return(NULL)
     strategy <- if(is.null(settings$requested_strategy)) {
@@ -3091,6 +3137,9 @@ observeEvent(input$run_analysis, {
       values <- pixel_values[match(ids, names(pixel_values))]
       names(values) <- ids
       return(values)
+    }
+    if(!isTRUE(canonical_state()$settings$collapse)) {
+      return(stats::setNames(pixel_values[match(ids, names(pixel_values))], ids))
     }
     mapping <- data.table::as.data.table(mapping)
     mapping[, signal_to_noise := as.numeric(pixel_values[pixel_index])]
@@ -3221,7 +3270,7 @@ observeEvent(input$run_analysis, {
   # threshold owner controls only whether its bounds reject/black out pixels.
   effective_signal_selection <- reactive({
       metric <- as.character(input$signal_selection)[1L]
-      valid <- c("run_sig_over_noise", "SNiff", "sig_times_noise", "log_tot_sig")
+      valid <- c("run_sig_over_noise", "SNiff", "sig_times_noise", "tot_sig")
       if(is.na(metric) || !metric %in% valid) "run_sig_over_noise" else metric
   })
 
@@ -3705,14 +3754,15 @@ observeEvent(input$run_analysis, {
           ) %>%
               dplyr::rename(sample_name = library_id) %>%
               left_join(analysis_library()$metadata, by = c("sample_name")) %>%
-              mutate(match_val = signif(match_val, 3)) %>%
               {
                 settings <- canonical_state()$settings
                 if(isTRUE(settings$correlation_active)) {
-                  mutate(., name = ifelse(match_val < settings$min_cor, "Unknown",
-                                          material_class))
+                  mutate(., name = ifelse(!is.finite(match_val) |
+                                           match_val < settings$min_cor,
+                                           "Unknown", material_class))
                 } else .
-              }
+              } %>%
+              mutate(match_val = signif(match_val, 3))
 
       }
   })
@@ -3885,6 +3935,10 @@ match_metadata <- reactive({
         rows <- matches_to_single()
         selected_row <- app_selected_rank_index(data_click$table, nrow(rows))
         selected_match <- rows[selected_row, ]
+        if(identical(settings$strategy, "signal") &&
+           isTRUE(settings$correlation_active) && nrow(selected_match)) {
+          selected_match$material_class <- max_cor_identity()[selected_index]
+        }
         app_selected_metadata(
           quantified_data(), selected_match, canonical_signal_noise()
         )
@@ -3950,7 +4004,8 @@ output$snr_plot <- renderPlotly({
         reason = "Click Recalculate Preview (or Run) to compute this histogram."
       ), source = "snr_histogram"))
     }
-    thresholds <- if(isTRUE(input$threshold_decision)) {
+    thresholds <- if(isTRUE(input$threshold_decision) &&
+                     !identical(particle_strategy(), "correlation")) {
       c(MinSNR(), MaxSNR())
     } else numeric()
     app_particle_plotly(list(
@@ -4063,7 +4118,7 @@ outputOptions(output, "sidebar_metadata", suspendWhenHidden = FALSE)
       material <- as.character(mapping$threshold_material)
     } else if(!is.null(pixel_best) && (
        isTRUE(state$settings$file_backed_selection) ||
-       (particle_pipeline_enabled() && isTRUE(input$cor_threshold_decision)))) {
+       isTRUE(state$settings$group_by_correlation))) {
       correlation <- pixel_best$match_val[pixel_best_index]
       match_id <- pixel_best$library_id[pixel_best_index]
       material <- if(isTRUE(state$settings$model_library)) {
@@ -4087,12 +4142,14 @@ outputOptions(output, "sidebar_metadata", suspendWhenHidden = FALSE)
     signal <- as.numeric(signal_to_noise()[match(ids, names(signal_to_noise()))])
     signal_rejected <- app_threshold_rejection_mask(
       signal,
-      enabled = isTRUE(input$threshold_decision),
+      enabled = isTRUE(state$settings$threshold_active),
       minimum = MinSNR(), maximum = MaxSNR()
     )
     correlation_rejected <- app_threshold_rejection_mask(
       correlation,
-      enabled = isTRUE(input$cor_threshold_decision),
+      enabled = isTRUE(state$settings$identification_active) &&
+        !identical(state$settings$strategy, "signal") &&
+        isTRUE(input$cor_threshold_decision),
       minimum = MinCor()
     )
     rejected <- signal_rejected | correlation_rejected
@@ -4216,7 +4273,7 @@ output$choice_names <- renderUI({
   })
 
   output$visual_overlay_controls <- renderUI({
-    req(!is.null(registered_visual()))
+    if(is.null(registered_visual())) return(NULL)
     tagList(
       shinyWidgets::prettySwitch(
         "visual_overlay", "Visual Image Overlay", value = TRUE,
@@ -4230,10 +4287,9 @@ output$choice_names <- renderUI({
   })
   outputOptions(output, "visual_overlay_controls", suspendWhenHidden = FALSE)
 
-output$progress_bars <- renderUI({
-    req(!is.null(preprocessed$data))
+output$threshold_summary <- renderUI({
+    req(!is.null(pixel_projection()))
     settings <- canonical_state()$settings
-    req(source_count(preprocessed$data) > 1 || isTRUE(settings$collapse))
 
     # A single rounded percentage (shinyWidgets::progressBar() itself calls
     # round()) reads as "0%"/"none" whenever the true share is small but
@@ -4245,11 +4301,7 @@ output$progress_bars <- renderUI({
       c(good = sum(x[available]), total = sum(available))
     }
 
-    signal_values <- if(isTRUE(settings$threshold_active)) {
-      pixel_projection()$signal_to_noise
-    } else {
-      NULL
-    }
+    signal_pass <- if(live_signal()$enabled) !live_signal()$rejected
     correlation_values <- if(isTRUE(settings$correlation_active)) {
       pixel_projection()$correlation
     } else {
@@ -4257,10 +4309,8 @@ output$progress_bars <- renderUI({
     }
 
     metric_items <- list()
-    if(!is.null(signal_values)) {
-      counts <- pixel_count(
-        signal_values > settings$min_snr & signal_values < settings$max_snr
-      )
+    if(!is.null(signal_pass)) {
+      counts <- pixel_count(signal_pass)
       metric_items[[length(metric_items) + 1L]] <- div(
         id = "signal_summary_panel",
         shinyWidgets::progressBar(
@@ -4285,11 +4335,8 @@ output$progress_bars <- renderUI({
         )
       )
     }
-    if(!is.null(signal_values) && !is.null(correlation_values)) {
-      counts <- pixel_count(
-        signal_values > settings$min_snr & signal_values < settings$max_snr &
-          correlation_values >= settings$min_cor
-      )
+    if(!is.null(signal_pass) && !is.null(correlation_values)) {
+      counts <- pixel_count(signal_pass & correlation_values >= settings$min_cor)
       metric_items[[length(metric_items) + 1L]] <- div(
         id = "match_summary_panel",
         shinyWidgets::progressBar(
@@ -4302,26 +4349,76 @@ output$progress_bars <- renderUI({
       )
     }
 
+    app_summary_row(metric_items)
+})
+
+  particle_area_summary <- reactive({
+    state <- canonical_state()
+    if(!isTRUE(state$settings$collapse) || is.null(state$object)) return(NULL)
+    material <- if(isTRUE(state$settings$identification_active)) max_cor_identity()
+    app_material_area_data(canonical_final(), pixel_calibration(), material)
+  })
+
+  particle_plastic_summary <- reactive({
+    state <- canonical_state()
+    settings <- state$settings
+    if(!isTRUE(settings$collapse) || is.null(state$object) ||
+       !isTRUE(settings$identification_active) || isTRUE(settings$model_library)) {
+      return(NULL)
+    }
+    scores <- max_cor()
+    if(length(scores) != ncol(state$object$spectra)) return(NULL)
+    app_plastic_threshold_data(scores, analysis_library(), state$object$metadata[["area"]])
+  })
+
+output$progress_bars <- renderUI({
+    req(!is.null(preprocessed$data))
+    settings <- canonical_state()$settings
+    req(source_count(preprocessed$data) > 1 || isTRUE(settings$collapse))
+    material <- if(!is.null(canonical_state()$object)) summary_material_names()
+    if(!length(material) && !is.null(particle_area_summary())) {
+      material <- particle_area_summary()$material
+    }
+    height <- paste0(app_summary_height(material), "px")
     plot_items <- list()
     if(isTRUE(settings$collapse) && !is.null(canonical_state()$object)) {
       plot_items[[length(plot_items) + 1L]] <- div(
         id = "particle_summary_panel",
-        plotlyOutput("particle_plot", height = "25vh")
+        plotlyOutput("particle_plot", height = height)
       )
     }
     plot_items[[length(plot_items) + 1L]] <- div(
       id = "material_summary_panel",
-      plotlyOutput("material_plot", height = "25vh")
+      plotlyOutput("material_plot", height = height)
     )
 
-    req(length(metric_items) + length(plot_items) > 0L)
+    if(!is.null(particle_plastic_summary())) {
+      plot_items$plastic <- div(
+        id = "plastic_threshold_panel",
+        plotlyOutput("plastic_threshold_plot", height = height),
+        tags$small(
+          "Plastic matches must score strictly above each cutoff.",
+          "Solid lines use all particles. Dotted lines use only those above the cutoff.",
+          "Flatter lines indicate less sensitivity to the cutoff.",
+          if(is.finite(settings$min_cor)) paste("Dashed line at", settings$min_cor,
+                                               "marks the Run threshold.")
+        )
+      )
+    }
+    if(!is.null(particle_area_summary())) {
+      plot_items$area <- div(
+        id = "material_area_panel",
+        plotlyOutput("material_area_plot", height = height)
+      )
+    }
+
     bs4Dash::box(
       id = "analysis_summary_box",
       title = "Summary",
       maximizable = TRUE,
       width = 12,
-      app_summary_row(metric_items),
-      app_summary_row(plot_items)
+      uiOutput("threshold_summary"),
+      div(class = "openspecy-summary-plots", app_summary_row(plot_items))
     )
 })
 
@@ -4374,7 +4471,7 @@ output$progress_bars <- renderUI({
       app_category_palette(pixel_projection()$material)
   })
 
-  heatmap_state_for <- function(map_color) {
+  live_signal <- reactive({
       projection <- pixel_projection()
       preview <- snr_preview()
       signal <- projection$signal_to_noise
@@ -4392,10 +4489,18 @@ output$progress_bars <- renderUI({
           signal <- as.numeric(preview)
         }
       }
-      signal_rejected <- app_threshold_rejection_mask(
-        signal, enabled = isTRUE(input$threshold_decision),
-        minimum = MinSNR(), maximum = MaxSNR()
+      enabled <- isTRUE(input$threshold_decision) &&
+        !identical(canonical_state()$settings$strategy, "correlation")
+      rejected <- app_threshold_rejection_mask(
+        signal, enabled = enabled, minimum = MinSNR(), maximum = MaxSNR()
       )
+      list(values = signal, enabled = enabled, rejected = rejected)
+  })
+
+  heatmap_state_for <- function(map_color) {
+      projection <- pixel_projection()
+      signal <- live_signal()$values
+      signal_rejected <- live_signal()$rejected
       correlation_rejected <- projection$correlation_rejected
       if(is.null(correlation_rejected)) {
         correlation_rejected <- rep(FALSE, length(signal_rejected))
@@ -4499,6 +4604,24 @@ output$progress_bars <- renderUI({
       }
   }
 
+  overlay_opacity <- reactive({
+    transparency <- suppressWarnings(as.numeric(input$overlay_transparency))
+    if(length(transparency) != 1L || !is.finite(transparency)) transparency <- 20
+    1 - pmin(pmax(transparency, 0), 100) / 100
+  })
+
+  overlay_layout <- reactive({
+    visual <- registered_visual()
+    if(is.null(visual)) return(NULL)
+    if(!is.null(visual$layout_image)) return(visual$layout_image)
+    calibration <- pixel_calibration()
+    full <- app_project_source_coordinates(
+      preprocessed$data, source_metadata(preprocessed$data),
+      pixel_size = calibration$size, pixel_unit = calibration$unit
+    )$metadata
+    app_visual_layout_image(full$x, full$y, pmin(pmax(visual$image, 0), 1))
+  })
+
   current_heatmap_data <- reactive({
       if(is.null(pixel_projection())) {
         return(list(
@@ -4507,26 +4630,9 @@ output$progress_bars <- renderUI({
         ))
       }
       data <- heatmap_data_for(resolved_map_color())
-      visual <- registered_visual()
-      if(!is.null(visual) && isTRUE(input$visual_overlay)) {
-        if(!is.null(visual$layout_image)) {
-          data$visual_layout_image <- visual$layout_image
-          data$visual_crop <- canonical_state()$settings$spatial_crop
-        } else {
-          data$visual_image <- visual$image
-          calibration <- pixel_calibration()
-          full_projection <- app_project_source_coordinates(
-            preprocessed$data, source_metadata(preprocessed$data),
-            pixel_size = calibration$size, pixel_unit = calibration$unit
-          )
-          data$visual_x <- full_projection$metadata$x
-          data$visual_y <- full_projection$metadata$y
-        }
-        transparency <- suppressWarnings(as.numeric(input$overlay_transparency))
-        if(length(transparency) != 1L || !is.finite(transparency)) {
-          transparency <- 20
-        }
-        data$overlay_opacity <- 1 - pmin(pmax(transparency, 0), 100) / 100
+      if(!is.null(registered_visual()) && !identical(input$visual_overlay, FALSE)) {
+        data$visual_layout_image <- overlay_layout()
+        data$visual_crop <- canonical_state()$settings$spatial_crop
       }
       data
   })
@@ -4544,6 +4650,7 @@ output$progress_bars <- renderUI({
       # always-on observer below -- before Run, without the map ever
       # visibly changing, since nothing here used the smoothed values.
       metadata <- pixel_projection()$metadata
+      if(is.null(metadata) || !nrow(metadata)) return(NULL)
       if(length(selected) != 1L || is.na(selected) || selected < 1L ||
          selected > nrow(metadata)) {
         mapping <- canonical_state()$pixel_to_unit
@@ -4584,9 +4691,11 @@ output$progress_bars <- renderUI({
       spectrum_count <- if(is.null(preprocessed$data)) 0L else
         source_count(preprocessed$data)
       clickable <- app_has_clickable_heatmap(heatmap_data, spectrum_count)
-      plot <- app_particle_plotly(current_heatmap_data(), source = "heat_plot",
-        select = current_select_xy()
-      )
+      plot <- isolate({
+        heatmap_data$overlay_opacity <- overlay_opacity()
+        app_particle_plotly(heatmap_data, source = "heat_plot",
+                            select = current_select_xy())
+      })
       plot <- plotly::config(
         plot,
         modeBarButtonsToAdd = list("select2d"),
@@ -4606,6 +4715,19 @@ output$progress_bars <- renderUI({
       }
       plot
   })
+
+  # The initial render owns the full layout. Subsequent inspections and
+  # opacity changes send only layout fields, preserving the current zoom.
+  observeEvent({
+    req(isTRUE(heatmap_events_ready()))
+    list(current_select_xy(), overlay_opacity())
+  }, {
+    data <- current_heatmap_data()
+    req(isTRUE(heatmap_events_ready()), !identical(data$type, "empty"))
+    update <- list(shapes = app_selection_shapes(data$x, data$y, current_select_xy()))
+    if(!is.null(data$visual_layout_image)) update[["images[0].opacity"]] <- overlay_opacity()
+    session$sendCustomMessage("openspecy-map-layout", update)
+  }, ignoreInit = TRUE)
 
   observeEvent(input$heatmap_legend_details, {
       data <- current_heatmap_data()
@@ -4685,7 +4807,19 @@ output$progress_bars <- renderUI({
       )
   })
   
-  output$material_plot <- renderPlotly({
+  output$material_area_plot <- renderPlotly({
+    area <- particle_area_summary()
+    req(!is.null(area))
+    app_material_area_plotly(area, pixel_calibration()$unit, match_name_palette())
+  })
+
+  output$plastic_threshold_plot <- renderPlotly({
+    data <- particle_plastic_summary()
+    req(!is.null(data))
+    app_plastic_threshold_plotly(data, canonical_state()$settings$min_cor)
+  })
+
+  summary_material_names <- reactive({
       req(!is.null(preprocessed$data))
       settings <- canonical_state()$settings
       if(isTRUE(settings$identification_active)) {
@@ -4697,17 +4831,15 @@ output$progress_bars <- renderUI({
               app_standardize_material_class(winners$library_id)
             } else match_material(winners$library_id)
           } else max_cor_identity()
-          req(!is.null(match_names), length(match_names))
       } else if(isTRUE(settings$collapse)) {
-          particles <- canonical_final()
-          req(!is.null(particles),
-              "material_class" %in% names(particles$metadata))
-          match_names <- particles$metadata$material_class
-      } else {
-          req(max_cor_identity())
-          match_names <- max_cor_identity()
-      }
+          match_names <- canonical_final()$metadata$material_class
+      } else return(NULL)
+      match_names
+  })
 
+  output$material_plot <- renderPlotly({
+      match_names <- summary_material_names()
+      req(length(match_names) > 0L)
       app_material_summary_plotly(match_names, match_name_palette())
   })
 
@@ -5145,10 +5277,11 @@ output$progress_bars <- renderUI({
             }
           }
 
+          figure_height <- max(6, app_summary_height(summary_material_names()) / 72)
           path <- file.path(archive_root, "particle_size_distribution.png")
           app_write_ggplot_png(app_particle_size_plot(
             canonical_final(), calibration$size, calibration$unit
-          ), path)
+          ), path, height = figure_height)
           files <- c(files, path)
           material <- if(isTRUE(run_settings$identification_active)) {
             max_cor_identity()
@@ -5157,7 +5290,23 @@ output$progress_bars <- renderUI({
           } else NULL
           if(!is.null(material) && length(material)) {
             path <- file.path(archive_root, "material_summary.png")
-            app_write_ggplot_png(app_material_summary_plot(material), path)
+            app_write_ggplot_png(app_material_summary_plot(material), path,
+                                  height = figure_height)
+            files <- c(files, path)
+          }
+          area <- particle_area_summary()
+          if(!is.null(area)) {
+            path <- file.path(archive_root, "material_area.png")
+            app_write_ggplot_png(app_material_area_plot(area, calibration$unit),
+                                  path, height = figure_height)
+            files <- c(files, path)
+          }
+          plastic <- particle_plastic_summary()
+          if(!is.null(plastic)) {
+            path <- file.path(archive_root, "plastic_by_correlation.png")
+            app_write_ggplot_png(app_plastic_threshold_plot(
+              plastic, run_settings$min_cor
+            ), path, height = figure_height)
             files <- c(files, path)
           }
         }

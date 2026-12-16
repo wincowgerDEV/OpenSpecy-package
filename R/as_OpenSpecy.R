@@ -226,9 +226,10 @@ as_OpenSpecy <- function(x, ...) {
     stop("'spectra' matrix must be numeric, complex, or logical", call. = F)
   }
 
-  if (!is.complex(spectra)) storage.mode(spectra) <- "double"
-  colnames(spectra) <- nms
-  rownames(spectra) <- NULL
+  # Even assigning existing dimnames can duplicate a shared map matrix.
+  if (!is.complex(spectra) && !is.double(spectra)) storage.mode(spectra) <- "double"
+  if (!identical(colnames(spectra), nms)) colnames(spectra) <- nms
+  if (!is.null(rownames(spectra))) rownames(spectra) <- NULL
 
   if (from_data_table && message_conversion)
     message("The OpenSpecy 'spectra' item was stored as a data.table; ",

@@ -490,11 +490,12 @@ read_h5 <- function(file, collapse = NULL, spectral_smooth = FALSE,
     column_ends <- cumsum(region_columns)
     column_starts <- column_ends - region_columns + 1L
     compact <- identical(representation, "Specs")
-    if (!compact) {
+    single_dense <- !compact && length(regions) == 1L
+    if (!compact && !single_dense) {
         spectra <- matrix(NA_real_, nrow = n_wavenumber,
                           ncol = sum(region_columns))
         spectrum_ids <- character(ncol(spectra))
-    } else {
+    } else if (compact) {
         value_chunks <- list()
         source_mapping <- integer(sum(region_columns))
         source_snr <- rep(NA_real_, sum(region_columns))
@@ -506,13 +507,11 @@ read_h5 <- function(file, collapse = NULL, spectral_smooth = FALSE,
         dset <- h5[[paste0("/Regions/", reg, "/Dataset")]]
         layout <- layouts[[i]]
         raw_cube <- dset$read()
-        raw_cube <- aperm(
-            raw_cube,
-            c(layout$spec_dim,
-              setdiff(seq_along(layout$dims), layout$spec_dim))
-        )
-        cube <- if (isTRUE(spectral_smooth))
-            mmand::gaussianSmooth(raw_cube, sigma = sigma) else raw_cube
+        if (layout$spec_dim != 1L) {
+            raw_cube <- aperm(raw_cube, c(
+                layout$spec_dim, setdiff(seq_along(layout$dims), layout$spec_dim)
+            ))
+        }
 
         columns <- seq.int(column_starts[i], column_ends[i])
         id_digits <- gsub("\\D", "", reg)
@@ -520,18 +519,36 @@ read_h5 <- function(file, collapse = NULL, spectral_smooth = FALSE,
         grid <- expand.grid(row = seq_len(layout$ny),
                             col = seq_len(layout$nx))
         ids <- paste0(reg, "_r", grid$row, "c", grid$col)
-        region_values <- matrix(cube, nrow = n_wavenumber,
-                                ncol = length(columns))
-        if (!compact) {
-            spectra[, columns] <- region_values
+        # Only the compact background filter needs a separate raw cube.
+        if (!compact || is.null(background_filter)) {
+            if (isTRUE(spectral_smooth)) {
+                raw_cube <- mmand::gaussianSmooth(raw_cube, sigma = sigma)
+            }
+            dim(raw_cube) <- c(n_wavenumber, length(columns))
+        }
+        if (single_dense) {
+            # No destination buffer or second copy for assembly.
+            dimnames(raw_cube) <- list(NULL, ids)
+            spectra <- raw_cube
+        } else if (!compact) {
+            spectra[, columns] <- raw_cube
             spectrum_ids[columns] <- ids
         } else if (is.null(background_filter)) {
+            region_values <- raw_cube
             value_chunks[[length(value_chunks) + 1L]] <- region_values
             source_mapping[columns] <- retained + seq_along(columns)
             retained <- retained + length(columns)
         } else {
-            basis_cube <- if (is.null(background_filter$sigma)) raw_cube else
-                mmand::gaussianSmooth(raw_cube, sigma = background_filter$sigma)
+            cube <- if (isTRUE(spectral_smooth))
+                mmand::gaussianSmooth(raw_cube, sigma = sigma) else raw_cube
+            region_values <- matrix(cube, nrow = n_wavenumber,
+                                    ncol = length(columns))
+            basis_cube <- if (is.null(background_filter$sigma)) {
+                raw_cube
+            } else if (isTRUE(spectral_smooth) &&
+                       identical(sigma, background_filter$sigma)) {
+                cube
+            } else mmand::gaussianSmooth(raw_cube, sigma = background_filter$sigma)
             basis <- matrix(basis_cube, nrow = n_wavenumber,
                             ncol = length(columns))
             metric_object <- as_OpenSpecy(
@@ -599,7 +616,7 @@ read_h5 <- function(file, collapse = NULL, spectral_smooth = FALSE,
         metadata <- cbind(metadata, scalar_meta)
     }
     if (!compact) {
-        colnames(spectra) <- spectrum_ids
+        if (!single_dense) colnames(spectra) <- spectrum_ids
         coords <- metadata[, c("x", "y"), with = FALSE]
         metadata_no_coords <- metadata[, setdiff(names(metadata), c("x", "y")),
                                        with = FALSE]

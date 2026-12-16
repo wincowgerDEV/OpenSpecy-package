@@ -183,8 +183,13 @@ process_spec.OpenSpecy <- function(x, active = TRUE,
 }
 
 .intensity_na_plan <- function(spectra) {
-  ignored <- is.na(spectra)
-  na_cols <- colSums(ignored) > 0L
+  # A complete map needs no full-size logical mask.
+  if (anyNA(spectra)) {
+    ignored <- is.na(spectra)
+    na_cols <- colSums(ignored) > 0L
+  } else {
+    na_cols <- rep(FALSE, ncol(spectra))
+  }
   missing_cols <- unname(which(na_cols))
   ignored_info <- NULL
   internal_ignored <- NULL

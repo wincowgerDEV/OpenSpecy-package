@@ -61,31 +61,12 @@ spatial_smooth <- function(x, sigma = c(1, 1, 1), ...) {
     
     nx <- length(x_vals)
     ny <- length(y_vals)
-    nz <- length(z_vals)
     
     # Map x, y, and wavenumber to indices
     x_idx <- match(coords$x, x_vals)
     y_idx <- match(coords$y, y_vals)
-    z_idx <- seq_len(nz)
-    
-    # Initialize empty array
-    arr <- array(NA_real_, dim = c(nx, ny, nz))
-    
-    # Fill the array with intensity values
-    idx <- cbind(rep(x_idx, each = nz),
-                 rep(y_idx, each = nz),
-                 rep(z_idx, times = ncol(spectra)))
-    arr[idx] <- as.vector(spectra)
-    
-    # Apply Gaussian smoothing (sigma for x and y; 0 for wavenumber dimension)
-    arr_smoothed <- mmand::gaussianSmooth(arr, sigma = sigma)
-    
-    spectra_smoothed <- matrix(NA_real_, nrow = nz, ncol = ncol(spectra),
-                               dimnames = list(NULL, colnames(spectra)))
-    for (i in seq_len(ncol(spectra))) {
-        spectra_smoothed[, i] <- arr_smoothed[x_idx[i], y_idx[i], ]
-    }
-    
+    spectra_smoothed <- .smooth_map_blocks(spectra, x_idx, y_idx, nx, ny, sigma)
+
     # Create new OpenSpecy object with smoothed spectra
     x_smoothed <- as_OpenSpecy(
         x = z_vals,
@@ -96,4 +77,55 @@ spatial_smooth <- function(x, sigma = c(1, 1, 1), ...) {
     x_smoothed <- .copy_open_specy_attributes(x_smoothed, x)
     
     return(x_smoothed)
+}
+
+.smooth_map_blocks <- function(spectra, x_idx, y_idx, nx, ny, sigma,
+                               max_values = 2^23) {
+    nz <- nrow(spectra)
+    # One index per pixel instead of three per intensity. Repeated cells
+    # keep the last spectrum, as with the original array assignment.
+    cells <- x_idx + (y_idx - 1) * nx
+    plane <- as.double(nx) * ny
+    width <- max(1L, floor(max_values / plane))
+    halo <- if (length(sigma) == 3L) .gaussian_kernel_half_width(sigma[3L]) else 0L
+    spectra_smoothed <- matrix(NA_real_, nrow = nz, ncol = ncol(spectra),
+                               dimnames = list(NULL, colnames(spectra)))
+    for (start in seq.int(1L, nz, by = width)) {
+        end <- min(nz, start + width - 1L)
+        # Include the full support of the spectral kernel at each seam.
+        bands <- seq.int(max(1L, start - halo), min(nz, end + halo))
+        arr <- matrix(NA_real_, nrow = plane, ncol = length(bands))
+        arr[cells, ] <- t(spectra[bands, , drop = FALSE])
+        dim(arr) <- c(nx, ny, length(bands))
+        smoothed <- .smooth_dense_cube(arr, sigma)
+        dim(smoothed) <- c(plane, length(bands))
+        core <- (start:end) - bands[1L] + 1L
+        spectra_smoothed[start:end, ] <- t(smoothed[cells, core, drop = FALSE])
+    }
+
+    spectra_smoothed
+}
+
+.smooth_dense_cube <- function(arr, sigma) {
+    # For complete grids each gaussian axis is a normalized convolution.
+    # Pad individual lines so neighboring rows never bleed into each other.
+    if (length(sigma) != 3L || any(!is.finite(sigma) | sigma <= 0) ||
+        !all(is.finite(arr))) return(mmand::gaussianSmooth(arr, sigma))
+    for (sd in sigma) {
+        dims <- dim(arr)
+        n <- dims[1L]
+        kernel <- as.numeric(mmand::gaussianKernel(sd, normalised = TRUE))
+        pad <- (length(kernel) - 1L) %/% 2L
+        rows <- pad + seq_len(n)
+        lines <- matrix(0, n + 2L * pad, prod(dims[-1L]))
+        lines[rows, ] <- arr
+        out <- as.numeric(stats::filter(as.vector(lines), kernel, sides = 2L))
+        dim(out) <- dim(lines)
+        # At the outer edge mmand normalizes by the weights in bounds.
+        weights <- stats::filter(c(rep(0, pad), rep(1, n), rep(0, pad)), kernel)
+        arr <- out[rows, , drop = FALSE] / as.numeric(weights)[rows]
+        dim(arr) <- dims
+        arr <- aperm(arr, c(2L, 3L, 1L))
+    }
+    arr
 }

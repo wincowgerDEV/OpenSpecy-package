@@ -323,7 +323,7 @@ advanced_controls <- tagList(
     div(class = "openspecy-mini-plot", uiOutput("cor_plot_ui")),
     note = c(
       "Set the minimum match score used for a confident identification.",
-      "Scores at or above the minimum pass; lower or non-finite scores are background.",
+      "Scores at or above the minimum pass. With signal/noise-only grouping, lower scores label the particle unknown. When grouping by correlation, low scores exclude pixels.",
       "For file-backed connected Mean maps, spectra are preprocessed and correlated in bounded chunks and only each pixel's winning score and identity are retained. Spatial smoothing, saturation correction, and automatic CO2/range decisions need the complete-file context; turn those steps off or enable Load Entire File into Memory."
     )
   ),
@@ -347,7 +347,7 @@ advanced_controls <- tagList(
         "Signal Over Noise" = "run_sig_over_noise",
         "SNiff" = "SNiff",
         "Signal Times Noise" = "sig_times_noise",
-        "Total Signal" = "log_tot_sig"
+        "Total Signal" = "tot_sig"
       )
     ),
     div(
@@ -367,7 +367,7 @@ advanced_controls <- tagList(
     note = c(
       "Signal/Noise Basis chooses what collapsing uses to decide which pixels are eligible: Raw / Spatially Smoothed uses the uploaded spectra, the selected Intensity Adjustment, optional Spatial Smooth, and active Range Selection, and it never Min-Max normalizes. Fully Processed applies the complete enabled preprocessing recipe, including Min-Max Normalize when that switch is on; file-backed maps do this in bounded chunks.",
       "Minimum and Maximum Value define a strict accepted interval on the selected metric scale: values must be greater than the minimum and less than the maximum. The histogram draws both current thresholds.",
-      "Signal Over Noise is a local peak-to-noise ratio, Signal Times Noise emphasizes absolute response, and Total Signal sums intensity. Larger values are not interchangeable between metrics.",
+      "Signal Over Noise is a local peak-to-noise ratio, Signal Times Noise emphasizes absolute response, and Total Signal adds the intensities across the selected wavenumbers for each spectrum. The heatmap and Good Signal percentage follow the current bounds. Recalculate Preview after changing the metric or basis.",
       "SNiff estimates amplitude SNR on the wavenumbers of the selected basis. It uses signal differences near 24 cm⁻¹ and adjacent third differences for noise, with a calibration fitted at 2, 4, 8, and 16 cm⁻¹. Select Raw / Spatially Smoothed when preprocessing takes spectral derivatives. Strong structured baselines can still affect the estimate.",
       "Pixels outside either bound are background only when Threshold Signal / Noise is on. Turning it off disables that black map mask but does not disable calculation of the selected metric.",
       "The preview histogram and Signal map update on Run or Recalculate Preview. A new upload resets the preview until the first calculation."
@@ -382,12 +382,14 @@ advanced_controls <- tagList(
     pickerInput(
       "particle_id_strategy", "Particle ID Strategy",
       choices = c(
-        "Connected threshold regions" = "collapse",
+        "Signal/Noise" = "signal",
+        "Correlation" = "correlation",
+        "Signal/Noise and Correlation" = "signal_correlation",
         "Cluster Buster 1000" = "cluster_buster_1000",
         "Spatial material-connected clusters" = "partial_collapse",
         "Non-spatial spectral clusters" = "nonspatial_collapse"
       ),
-      selected = "collapse"
+      selected = "signal"
     ),
     conditionalPanel(
       condition = paste0(
@@ -429,13 +431,14 @@ advanced_controls <- tagList(
       column(6, textInput("pixel_unit", "Pixel length unit", value = "pixel"))
     ),
     note = c(
-      "Turning collapse off leaves pixels in the ordinary app workflow. Particle eligibility uses the active Signal/Noise Basis and its current bounds.",
-      "Connected regions use the enabled signal/noise and correlation thresholds and require equal material identity when correlation is active.",
+      "Choose one Particle ID Strategy. The first three form connected regions. Enable the threshold switches named in your choice. The cluster strategies below have their own grouping rules.",
+      "Signal/Noise joins touching pixels inside the signal bounds. Identification runs only on the resulting particles. With Threshold Correlation enabled, particles scoring below the minimum remain visible as unknown.",
+      "Correlation ignores signal bounds and joins touching pixels of the same material at or above the minimum correlation (0 to 1). Signal/Noise and Correlation also requires each pixel to pass the signal bounds. These two strategies require medoid or full-library Identification.",
       "Cluster Buster 1000 requires Threshold Signal / Noise plus medoid or full-library Identification. It processes S/N-retained pixels, compares bounded blocks of at most 1,000 against the selected library plus their processed mean as a temporary background, rejects background winners and optional low correlations, joins the remaining touching pixels, then re-identifies final particles without the temporary background. File-backed maps require Mean collapse.",
       "Both cluster modes fit source-scoped PCA then K-means to spatial-only spectra and collapse those groups before other processing. Non-spatial mode keeps the identified clusters as particles. Spatial mode projects their material identities to pixels, joins touching equal-material clusters, collapses the spatial-only data again, and reprocesses without a second identification.",
       "PCA Components and K-means Clusters are requested maxima. The effective values are clamped to each source and reported above. Higher values cost more memory and can make smaller groups.",
       "Minimum Particle Area is inclusive: groups with fewer pixels than this value are rejected after grouping. Geometric Mean requires every collapsed intensity to be positive.",
-      "Pixel edge length and unit calibrate collapsed-particle coordinates, perimeter, Feret lengths, area, estimated volume, and heatmap axes. A validated square H5 or ENVI pixel step and its unit populate these inputs automatically; anisotropic, conflicting, or incomplete source calibration leaves the current manual values unchanged. They are ignored when collapse is off; 1 pixel preserves the uploaded grid scale."
+      "Particle size defaults to 1 pixel per edge. Enter a pixel edge length and unit to scale lengths, area and volume. Registered map coordinates retain their source units. Saved settings restore size calibration when collapse was on."
     )
   ),
   app_control_box(
@@ -516,10 +519,10 @@ advanced_controls <- tagList(
       ),
       selected = ""
     ),
+    uiOutput("settings_import_status"),
     fileInput(
       "settings_csv", "User Metadata CSV", accept = c(".csv", "text/csv")
     ),
-    uiOutput("settings_import_status"),
     footer = footnote(
       "Restore app controls",
       "Choose Default to reset every recognized control, saved retained range, and saved quantification definition, or choose MIPPR - Thermo Fisher iN10 MX for the standard FTIR-map workflow. You may instead upload the one-row User Metadata CSV downloaded from this app. Presets and CSV files leave the current spectra loaded and require Run before results update."
@@ -1425,6 +1428,18 @@ dashboardPage(
           max-width: none;
           min-width: 0;
           padding: 0;
+        }
+        .openspecy-summary-plots > .openspecy-summary-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .openspecy-summary-plots .openspecy-summary-panel:only-child {
+          grid-column: 1 / -1;
+        }
+        @media (max-width: 850px) {
+          .openspecy-summary-plots > .openspecy-summary-grid {
+            grid-template-columns: minmax(0, 1fr);
+          }
         }
         .openspecy-summary-panel {
           padding: 12px !important;

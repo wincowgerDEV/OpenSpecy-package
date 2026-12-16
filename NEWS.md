@@ -1,5 +1,37 @@
 # OpenSpecy 2.0.3
 
+- Load Settings now applies MIPPR or Default even when selected during app
+  startup. The confirmation appears directly below the preset selector.
+  The MIPPR Thermo Fisher iN10 MX preset uses 25 µm square pixels and a
+  minimum particle area of 2 pixels.
+
+- The correlation threshold chart compares plastic shares by count and area
+  for all particles and for particles above each cutoff.
+
+- Particle size defaults to one pixel. Map coordinates retain their source
+  units. Summary plots share dimensions and label every material class.
+
+- Particle summaries and downloaded figures now show total area by material
+  class and how the share of plastic matches changes with correlation cutoff.
+
+- Total Signal now sums the selected intensities directly. The app restores
+  earlier Total Signal settings as direct sums, retaining the saved bounds.
+  The R function sig_noise() still supports explicit log_tot_sig for log data.
+
+- Repeat runs reuse the loaded local H5 map in full-memory mode while its
+  path, size and timestamps are unchanged. Selecting a file again reloads it.
+- Large H5 maps and smoothing use less temporary memory. The app applies
+  Spatial Smooth once after cropping full-memory maps. Previously H5 and
+  zipped ENVI maps could also be smoothed during import, changing intensities.
+
+- Good Signal updates with the heatmap as you adjust signal bounds or
+  recalculate the preview.
+- Particle ID Strategy now offers Signal/Noise, Correlation, and Signal/Noise
+  and Correlation alongside the existing cluster options. Signal/Noise
+  identifies collapsed particles only and retains low scores as unknown.
+- Map selection and transparency changes reuse the rendered heatmap. Disabled
+  identification and preprocessing skip their library and processing steps.
+
 - The hosted app loads its pinned package versions before Shiny starts and
   accepts browser-mounted spectra with Shiny 1.16. Run becomes available
   after a file is selected.

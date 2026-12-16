@@ -1204,17 +1204,9 @@ test_that("a new upload resets Run-gated results and marks the Run button dirty"
   read_body <- substr(server_source, read_start, stage_start - 1L)
   stage_body <- substr(server_source, stage_start, local_start - 1L)
 
-  expect_match(read_body, "app_source_pixel_calibration(rout)", fixed = TRUE)
-  expect_match(
-    read_body,
-    'updateNumericInput(\n            session, "pixel_size", value = inferred_calibration$size',
-    fixed = TRUE
-  )
-  expect_match(
-    read_body,
-    'updateTextInput(\n            session, "pixel_unit", value = inferred_calibration$unit',
-    fixed = TRUE
-  )
+  expect_match(read_body, "extent_calibration <- pixel_calibration()", fixed = TRUE)
+  expect_false(grepl('session, "pixel_size"', read_body, fixed = TRUE))
+  expect_false(grepl('session, "pixel_unit"', read_body, fixed = TRUE))
 
   # Saved quantification definitions are independent of upload timing, so a
   # definition created before choosing a file must survive source staging.
@@ -2295,7 +2287,7 @@ test_that("bundled app renders scalable numeric and class heatmaps", {
     server_source, "heatmap_state <- reactive({", fixed = TRUE
   )
   expect_match(
-    server_source, "app_particle_plotly(current_heatmap_data()", fixed = TRUE
+    server_source, "app_particle_plotly(heatmap_data, source = \"heat_plot\"", fixed = TRUE
   )
   expect_match(server_source, 'plotly::event_data("plotly_brushed"',
                fixed = TRUE)
@@ -3737,7 +3729,9 @@ test_that("bundled app exports one-row metadata snapshots without restoring them
   expect_match(ui_source, '"settings_preset", "Standard Settings"',
                fixed = TRUE)
   expect_match(server_source, "observeEvent(input$settings_csv", fixed = TRUE)
-  expect_match(server_source, "observeEvent(input$settings_preset", fixed = TRUE)
+  expect_match(server_source,
+               "observeEvent(list(input$settings_preset, settings_defaults())",
+               fixed = TRUE)
   expect_match(
     server_source,
     "session$onFlushed(function() {\n    defaults <- shiny::isolate(",
@@ -3774,6 +3768,9 @@ test_that("bundled app standard settings reset defaults and apply MIPPR", {
   mippr <- preset$settings
   expect_identical(mippr$spatial_decision, TRUE)
   expect_identical(mippr$collapse_decision, TRUE)
+  expect_identical(mippr$pixel_size, 25)
+  expect_identical(mippr$pixel_unit, "um")
+  expect_identical(mippr$particle_area_threshold, 2)
   expect_identical(mippr$threshold_decision, TRUE)
   expect_identical(mippr$signal_basis, "raw_smoothed")
   expect_identical(mippr$signal_selection, "sig_times_noise")

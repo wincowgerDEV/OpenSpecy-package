@@ -21,6 +21,11 @@ test_that("read_h5() keeps raw region spectra by default", {
   expect_equal(length(os$wavenumber), 4)
   expect_equal(range(os$wavenumber), c(100, 400))
   expect_equal(ncol(os$spectra), 6)
+  expect_identical(unname(os$spectra), matrix(as.numeric(1:24), 4))
+  expect_identical(colnames(os$spectra),
+                   paste0("Region1_r", 1:2, "c", rep(1:3, each = 2)))
+  expect_identical(unique(os$metadata$file_id),
+                   digest::digest(os[c("wavenumber", "spectra")]))
   expect_false(OpenSpecy:::.is_particle_centroid_object(os))
   expect_contains(names(os$metadata),
                   c("region", "particle_id", "subpixel", "row", "col",

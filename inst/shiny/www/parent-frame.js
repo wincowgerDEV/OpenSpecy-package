@@ -17,6 +17,7 @@
   var busyActionStartedAt = null;
   var busyActionSawShinyBusy = false;
   var analysisPhaseActive = false;
+  var runAcknowledgementPending = false;
   var shinyIsBusy = false;
   var heatmapRenderGeneration = 0;
   var mountedFileLimit = 10 * 1024 * 1024 * 1024;
@@ -101,6 +102,7 @@
     // Reflect the accepted Run click immediately; the server remains the
     // authority for the settled hidden/pending state.
     if (state.action === "run") {
+      runAcknowledgementPending = true;
       el.classList.remove("openspecy-run-dirty");
       el.classList.add("openspecy-run-running");
     }
@@ -541,9 +543,6 @@
   }
 
   function hideBusy() {
-    var completedAction = document.documentElement.getAttribute(
-      "data-openspecy-busy-action"
-    );
     var overlay = document.getElementById("openspecy_busy_overlay");
     window.clearTimeout(busyTimer);
     window.clearTimeout(idleTimer);
@@ -563,7 +562,10 @@
     };
     document.documentElement.classList.remove("openspecy-busy-visible");
     document.documentElement.removeAttribute("data-openspecy-busy-action");
-    if (completedAction === "run" && window.Shiny && window.Shiny.setInputValue) {
+    // A download can take over the busy indicator during the Run idle
+    // grace period. Still acknowledge the Run when the indicator clears.
+    if (runAcknowledgementPending && window.Shiny && window.Shiny.setInputValue) {
+      runAcknowledgementPending = false;
       window.Shiny.setInputValue(
         "openspecy_run_settled", Date.now(), { priority: "event" }
       );
@@ -731,6 +733,16 @@
         window.Shiny.setInputValue(
           "plotly_click-heat_plot", null, { priority: "event" }
         );
+      });
+
+      window.Shiny.addCustomMessageHandler("openspecy-map-layout", function (update) {
+        var plot = document.getElementById("heatmapA");
+        if (!plot || !plot._fullLayout || !window.Plotly ||
+            plot.classList.contains("recalculating")) return;
+        if (!plot.layout.images || !plot.layout.images.length) {
+          delete update["images[0].opacity"];
+        }
+        window.Plotly.relayout(plot, update);
       });
 
       window.Shiny.addCustomMessageHandler("openspecy-heatmap-pending", function (_state) {

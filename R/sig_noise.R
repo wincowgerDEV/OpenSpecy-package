@@ -346,8 +346,22 @@ sig_noise.OpenSpecy <- function(x, metric = "run_sig_over_noise",
 .sig_noise_simple_matrix <- function(x, metric, na.rm, sig_min, sig_max,
                                      noise_min, noise_max) {
   if(metric %in% c("tot_sig", "log_tot_sig")) {
-    y <- if (metric == "log_tot_sig") exp(x$spectra) else x$spectra
-    return(colSums(y, na.rm = FALSE))
+    y <- x$spectra
+    if (metric == "tot_sig") return(colSums(y, na.rm = FALSE))
+    if (length(y) <= 2^22 || is.complex(y)) return(colSums(exp(y)))
+    # A single infinite exponential guarantees an infinite sum unless
+    # the column contains missing values. Keep NA/NaN handling in colSums.
+    maxima <- matrixStats::colMaxs(y, na.rm = FALSE)
+    pending <- which(!is.infinite(exp(maxima)))
+    sums <- rep(Inf, ncol(y))
+    names(sums) <- colnames(y)
+    width <- max(1L, floor(2^22 / nrow(y)))
+    if (!length(pending)) return(sums)
+    for (start in seq.int(1L, length(pending), by = width)) {
+      cols <- pending[start:min(start + width - 1L, length(pending))]
+      sums[cols] <- colSums(exp(y[, cols, drop = FALSE]))
+    }
+    return(sums)
   }
 
   sig_intens <- if(!is.null(sig_min) & !is.null(sig_max)){

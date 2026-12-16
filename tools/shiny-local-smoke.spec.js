@@ -651,6 +651,41 @@ test.afterEach(async ({}, testInfo) => {
   }
 });
 
+test("MIPPR selected before Shiny connects applies before file selection", async ({ page }) => {
+  test.setTimeout(120000);
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      document.getElementById("settings_preset").value = "mippr_in10_mx";
+    }, { once: true });
+  });
+  await page.goto(`http://127.0.0.1:${port}`, { waitUntil: "domcontentloaded" });
+  await expectLocalPicker(page);
+  await page.getByRole("link", { name: "Advanced", exact: true }).click();
+  const preset = page.locator("#settings_preset");
+  const status = page.locator("#settings_import_status");
+  await expect(status).toContainText("MIPPR - Thermo Fisher iN10 MX settings loaded", {
+    timeout: 60000,
+  });
+  await expect(status).toContainText("Choose spectra");
+  await expect(preset).toHaveValue("");
+  await expect(page.locator("#MinSNR")).toHaveValue("0.01");
+  await expect(page.locator("#pixel_size")).toHaveValue("25");
+  await expect(page.locator("#pixel_unit")).toHaveValue("um");
+  await expect(page.locator("#particle_area_threshold")).toHaveValue("2");
+  await expect(page.locator("#threshold_decision")).toBeChecked();
+  await expect(page.locator("#id_spec_type")).toHaveValue("ftir");
+  await expect(page.locator("#run_analysis")).toBeHidden();
+
+  await page.locator("#settings_preset + .selectize-control .selectize-input").click();
+  await page.locator('.selectize-dropdown:visible [data-value="default"]').click();
+  await expect(status).toContainText("Default settings loaded");
+  await expect(page.locator("#MinSNR")).toHaveValue("4");
+  await expect(page.locator("#pixel_size")).toHaveValue("1");
+  await expect(page.locator("#pixel_unit")).toHaveValue("pixel");
+  await expect(page.locator("#particle_area_threshold")).toHaveValue("1");
+  await expect(page.locator("#threshold_decision")).not.toBeChecked();
+});
+
 test("settings tabs show active state and quantification clears before upload", async ({ page }, testInfo) => {
   test.setTimeout(180000);
   await page.goto(`http://127.0.0.1:${port}`, { waitUntil: "domcontentloaded" });
@@ -1135,6 +1170,13 @@ test("Recalculate Preview materializes staged spectra before Run", async ({ page
   });
   expect(activeHover).toContain("Signal Times Noise:");
   await expect(page.locator("#threshold_decision")).not.toBeChecked();
+  await page.locator("#threshold_decision").evaluate((input) => input.click());
+  await page.locator("#MinSNR").fill("100000000000");
+  await page.locator("#MinSNR").press("Tab");
+  await expect(page.locator("#signal_progress")).toHaveText("0%");
+  await page.locator("#MinSNR").fill("0");
+  await page.locator("#MinSNR").press("Tab");
+  await expect(page.locator("#signal_progress")).toHaveText("100%");
   expect(severeErrors).toEqual([]);
 });
 
@@ -1506,7 +1548,8 @@ test("processed particle RDS crops into selectable centroid points", async ({ pa
   await expect(page.locator("#heatmap_frame")).toBeVisible({ timeout: 120000 });
   await expect(page.locator("#heatmapA.js-plotly-plot .main-svg").first())
     .toBeVisible({ timeout: 60000 });
-  await expect(page.locator("#pixel_unit")).toHaveValue("um");
+  await expect(page.locator("#pixel_size")).toHaveValue("1");
+  await expect(page.locator("#pixel_unit")).toHaveValue("pixel");
   for (const [inputId, value] of Object.entries({
     xy_crop_x_min: "0", xy_crop_x_max: "2",
     xy_crop_y_min: "0", xy_crop_y_max: "2",
@@ -1526,6 +1569,12 @@ test("processed particle RDS crops into selectable centroid points", async ({ pa
     x: plot.layout?.xaxis?.title?.text,
     y: plot.layout?.yaxis?.title?.text,
   })), { timeout: 30000 }).toEqual({ x: "X (um)", y: "Y (um)" });
+  // The previous plot has the same axis titles while Run replaces it.
+  // Wait for the new map to be interactive before emitting a brush.
+  await expect(page.locator("#openspecy_busy_overlay")).toBeHidden({ timeout: 60000 });
+  await expect(page.locator("#heatmap_frame")).toHaveAttribute(
+    "aria-busy", "false", { timeout: 60000 }
+  );
   const selectionContract = await page.locator("#heatmapA").evaluate((plot) => ({
     dragmode: plot.layout?.dragmode,
     add: plot._context?.modeBarButtonsToAdd || [],
@@ -1644,6 +1693,16 @@ test("H5 particle import plots stage centroids automatically", async ({ page }, 
   await page.screenshot({
     path: testInfo.outputPath("h5-particle-centroids.png"), fullPage: true,
   });
+  await page.locator("#heatmapA").evaluate((plot) => {
+    window.originalMapTrace = plot.data[0];
+    window.Shiny.setInputValue("overlay_transparency", 65, { priority: "event" });
+  });
+  await expect.poll(() => page.locator("#heatmapA").evaluate((plot) =>
+    plot.layout.images[0].opacity
+  )).toBeCloseTo(0.35);
+  expect(await page.locator("#heatmapA").evaluate((plot) =>
+    plot.data[0] === window.originalMapTrace
+  )).toBe(true);
   await page.locator("#visual_overlay").evaluate((input) => {
     if (input.checked) input.click();
   });
@@ -1768,7 +1827,7 @@ test("Test Map metadata sidebar selects a non-first spectrum", async ({ page }, 
   expect(severeErrors).toEqual([]);
 });
 
-test("in-memory particle analysis exposes four strategies and a canonical ZIP", async ({ page }, testInfo) => {
+test("in-memory particle analysis exposes six strategies and a canonical ZIP", async ({ page }, testInfo) => {
   test.setTimeout(900000);
   const severeErrors = [];
   page.on("console", (message) => {
@@ -1811,6 +1870,14 @@ test("in-memory particle analysis exposes four strategies and a canonical ZIP", 
   );
   await toggleCard(pixelCalibrationCard);
   await expectCardCollapsed(pixelCalibrationCard, false);
+  const strategies = await page.locator("#particle_id_strategy").evaluate(
+    (select) => Array.from(select.options, (option) => option.text)
+  );
+  expect(strategies.slice(0, 3)).toEqual([
+    "Signal/Noise", "Correlation", "Signal/Noise and Correlation",
+  ]);
+  expect(strategies).toHaveLength(6);
+  await pickerOption(page, "particle_id_strategy", "correlation");
   await page.locator("#pixel_size").fill("2");
   await page.locator("#pixel_size").press("Tab");
   await page.locator("#pixel_unit").fill("um");
@@ -1944,13 +2011,16 @@ test("in-memory particle analysis exposes four strategies and a canonical ZIP", 
   await page.evaluate(() => {
     window.Shiny.setInputValue("threshold_decision", false, { priority: "event" });
   });
-  await pickerOption(page, "particle_id_strategy", "collapse");
+  await pickerOption(page, "particle_id_strategy", "correlation");
   await expect(page.locator("#run_analysis")).toBeEnabled({ timeout: 60000 });
   await page.locator("#run_analysis").click();
   await page.waitForFunction(() => {
     const select = document.getElementById("map_color");
     return Object.keys(select?.selectize?.options || {}).includes("Particle Unit");
   }, null, { timeout: 240000 });
+  await expect(page.locator("#run_analysis")).not.toHaveClass(
+    /openspecy-run-running/, { timeout: 120000 }
+  );
   await expect(page.locator("#particle_plot.js-plotly-plot .main-svg").first())
     .toBeVisible({ timeout: 120000 });
   await expect(page.locator("#material_plot.js-plotly-plot .main-svg").first())
@@ -1958,6 +2028,50 @@ test("in-memory particle analysis exposes four strategies and a canonical ZIP", 
   await expect(page.locator("#openspecy_busy_overlay")).toBeHidden({
     timeout: 120000,
   });
+  for (const id of ["material_area_plot", "plastic_threshold_plot"]) {
+    await expect(page.locator("#" + id + " .main-svg").first())
+      .toBeVisible({ timeout: 30000 });
+  }
+  const summary = await page.evaluate(() => {
+    const area = document.getElementById("material_area_plot");
+    const plastic = document.getElementById("plastic_threshold_plot");
+    return {
+      classes: Array.from(area.data[0].y), areas: Array.from(area.data[0].x),
+      cutoffs: Array.from(plastic.data[0].x), shares: Array.from(plastic.data[0].y),
+      series: plastic.data.map(trace => trace.name),
+      areaShares: Array.from(plastic.data[2].y),
+      cutoff: plastic.layout.shapes?.[0]?.x0,
+    };
+  });
+  expect(summary.classes.at(-1)).toBe("All Materials");
+  expect(summary.areas.at(-1)).toBeCloseTo(
+    summary.areas.slice(0, -1).reduce((a, b) => a + b, 0)
+  );
+  expect(summary.cutoffs).toEqual(Array.from({ length: 11 }, (_, i) => i / 10));
+  expect(summary.shares.at(-1)).toBe(0);
+  expect(summary.series).toEqual([
+    "All particles", "Particles above cutoff", "Total area", "Area above cutoff",
+  ]);
+  expect(summary.areaShares).toHaveLength(11);
+  expect(summary.areaShares.at(-1)).toBe(0);
+  expect(summary.cutoff).toBe(0);
+  const plotSizes = await page.evaluate(() =>
+    ["particle_plot", "material_plot", "plastic_threshold_plot", "material_area_plot"]
+      .map(id => {
+        const plot = document.getElementById(id);
+        const rect = plot.getBoundingClientRect();
+        return [Math.round(rect.width), Math.round(rect.height)];
+      })
+  );
+  for (const [width, height] of plotSizes) {
+    expect(Math.abs(width - plotSizes[0][0])).toBeLessThanOrEqual(1);
+    expect(height).toBe(plotSizes[0][1]);
+  }
+  for (const id of ["material_plot", "material_area_plot"]) {
+    const chart = page.locator("#" + id);
+    await expect(chart.locator(".ytitle")).toHaveText("Material Class");
+    await expect(chart.locator(".ytick")).toHaveCount(summary.classes.length);
+  }
   const particlePlotGeometry = await page.locator(
     "#particle_summary_panel"
   ).evaluate((panel) => {
@@ -2103,7 +2217,7 @@ test("in-memory particle analysis exposes four strategies and a canonical ZIP", 
     "material_class_heatmap.png", "match_id_heatmap.png",
     "match_value_heatmap.png", "particle_unit_heatmap.png",
     "material_class_legend.png", "match_value_legend.png",
-    "material_summary.png",
+    "material_summary.png", "material_area.png", "plastic_by_correlation.png",
     "particle_size_distribution.png",
   ]) {
     expect(archiveList.stdout).toEqual(expect.stringContaining(figure));
@@ -2158,8 +2272,8 @@ test("in-memory particle analysis exposes four strategies and a canonical ZIP", 
     window.Shiny.setInputValue("MinSNR", cutoff, { priority: "event" });
     window.Shiny.setInputValue("MaxSNR", 1e12, { priority: "event" });
   }, snrCutoff);
-  // Settings only take effect once Run is clicked; the heatmap must not
-  // react to the threshold change above on its own.
+  await pickerOption(page, "particle_id_strategy", "signal_correlation");
+  await expect(page.locator("#run_analysis")).toBeVisible({ timeout: 60000 });
   await expect(page.locator("#run_analysis")).toBeEnabled({ timeout: 60000 });
   await page.locator("#run_analysis").click();
   await page.waitForFunction(() => {

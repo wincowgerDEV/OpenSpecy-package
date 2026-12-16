@@ -201,7 +201,7 @@ test_that("the real server exposes metadata and rank 2 on its first Run", {
       cor_threshold_decision = FALSE, MinCor = 0.6,
       spatial_decision = FALSE, sigma = 1, xy_grid = FALSE,
       collapse_decision = FALSE, collapse_type = "Mean",
-      particle_id_strategy = "collapse", particle_pca_components = 10,
+      particle_id_strategy = "signal", particle_pca_components = 10,
       particle_cluster_k = 10, particle_area_threshold = 1,
       pixel_size = 1, pixel_unit = "pixel", simple_metadata = TRUE,
       show_peak_positions = TRUE, peak_count = 7,
@@ -299,7 +299,7 @@ test_that("file-backed threshold inspection keeps the map bounded and selectable
       spatial_decision = FALSE, sigma = 1, xy_grid = FALSE,
       load_entire_map = FALSE,
       collapse_decision = FALSE, collapse_type = "Mean",
-      particle_id_strategy = "collapse", particle_pca_components = 10,
+      particle_id_strategy = "signal", particle_pca_components = 10,
       particle_cluster_k = 10, particle_area_threshold = 1,
       pixel_size = 1, pixel_unit = "pixel", simple_metadata = TRUE,
       show_peak_positions = TRUE, peak_count = 7,
@@ -331,6 +331,18 @@ test_that("file-backed threshold inspection keeps the map bounded and selectable
       "Signal Times Noise", "File Name", "Column ID", "X", "Y"
     ))
 
+    # A live threshold change must use the same pixels for the bar and grid.
+    session$setInputs(MinSNR = 1e11)
+    expect_true(all(live_signal()$rejected))
+    expect_identical(heatmap_state_for("Signal/Noise")$rejected, live_signal()$rejected)
+    expect_match(output$threshold_summary$html, 'id="signal_progress-value">0</b>', fixed = TRUE)
+    session$setInputs(MinSNR = -1e12)
+    expect_false(any(live_signal()$rejected))
+    expect_match(output$threshold_summary$html, 'id="signal_progress-value">208</b>', fixed = TRUE)
+    session$setInputs(threshold_decision = FALSE)
+    expect_false(live_signal()$enabled)
+    expect_identical(canonical_state()$settings$run_hash, state$settings$run_hash)
+    session$setInputs(threshold_decision = TRUE, MinSNR = 0.01)
     raw_without_minmax <- signal_to_noise()
     session$setInputs(make_rel_decision = TRUE)
     raw_with_switch_on <- signal_to_noise()
@@ -366,7 +378,7 @@ test_that("file-backed threshold inspection keeps the map bounded and selectable
       threshold_decision = FALSE,
       cor_threshold_decision = TRUE, MinCor = -1,
       collapse_decision = TRUE, collapse_type = "Mean",
-      particle_id_strategy = "collapse", particle_area_threshold = 1
+      particle_id_strategy = "correlation", particle_area_threshold = 1
     )
     session$setInputs(run_analysis = 2L)
     state <- canonical_state()
@@ -395,9 +407,32 @@ test_that("file-backed threshold inspection keeps the map bounded and selectable
     expect_identical(selected_unit_index(), 1L)
     expect_true(nrow(match_metadata()) == 1L)
 
+    # A confidence threshold after grouping cannot remove low-scoring units.
+    session$setInputs(threshold_decision = TRUE, MinSNR = -1e12,
+                      MaxSNR = 1e12, MinCor = 1, particle_id_strategy = "signal")
+    for(in_memory in c(FALSE, TRUE)) {
+      session$setInputs(load_entire_map = in_memory)
+      session$setInputs(run_analysis = if(in_memory) 22L else 21L)
+      grouped <- canonical_state()
+      expect_null(grouped$error)
+      expect_null(grouped$pixel_matches)
+      expect_true(nrow(grouped$matches) > 0L)
+      expect_lt(nrow(grouped$matches), 208L)
+      expect_true(all(grouped$object$metadata$material_class == "unknown"))
+      expect_false(any(pixel_projection()$correlation_rejected))
+      expect_true(all(pixel_projection()$material[grouped$pixel_to_unit$kept] == "unknown"))
+    }
+    session$setInputs(load_entire_map = FALSE, particle_id_strategy = "correlation",
+                      MinSNR = 1e11, MinCor = -1)
+    session$setInputs(run_analysis = 23L)
+    expect_equal(nrow(canonical_state()$pixel_matches), 208L)
+    expect_false(any(pixel_projection()$signal_rejected))
     cluster_snr <- signal_to_noise()
     cluster_cutoff <- sort(unique(cluster_snr))[[2L]]
     cluster_eligible <- cluster_snr > cluster_cutoff & cluster_snr < 1e12
+    session$setInputs(particle_id_strategy = "signal_correlation", MinSNR = cluster_cutoff)
+    session$setInputs(run_analysis = 24L)
+    expect_equal(nrow(canonical_state()$pixel_matches), sum(cluster_eligible))
     session$setInputs(
       threshold_decision = TRUE, MinSNR = cluster_cutoff, MaxSNR = 1e12,
       cor_threshold_decision = FALSE,
@@ -437,6 +472,7 @@ test_that("file-backed threshold inspection keeps the map bounded and selectable
     expect_s3_class(preprocessed$data, "OpenSpecy")
     expect_false(inherits(preprocessed$data, "Specs"))
     expect_identical(ncol(preprocessed$data$spectra), 208L)
+    expect_null(analysis_library())
     expect_true(canonical_state()$settings$load_entire_map)
 
     full_metadata <- data.table::as.data.table(preprocessed$data$metadata)

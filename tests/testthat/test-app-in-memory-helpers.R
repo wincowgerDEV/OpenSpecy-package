@@ -948,43 +948,42 @@ test_that("source coordinate projection prefers H5 and ENVI calibration", {
   expect_identical(projected$unit, "um")
 })
 
-test_that("source pixel calibration populates only one consistent square scale", {
+test_that("map coordinates do not change default particle size units", {
   env <- .source_in_memory_app_helpers()
-  source <- list()
-  attr(source, "spatial_calibration") <- list(
-    x_origin = 10, y_origin = 20, x_step = 2.5, y_step = -2.5,
-    unit = "um", source = "map info"
+  stage <- list(x_origin = 10, y_origin = 20, x_step = 25000,
+                y_step = -25000, unit = "nm")
+  md <- data.frame(x = 2, y = 1, first_x = 1, first_y = 0, area = 4, perimeter = 8)
+  converted <- env$app_particle_metadata_units(md, coordinate_calibration = stage)
+  expect_equal(converted$x_nm, 50010)
+  expect_equal(converted$y_nm, -24980)
+  expect_equal(converted$area_pixel2, 4)
+  expect_equal(converted$perimeter_pixel, 8)
+  expect_equal(converted$volume_pixel3, 8)
+  simple <- env$app_selection_metadata_display(
+    md, simple = TRUE, particle = TRUE, coordinate_calibration = stage
   )
-  inferred <- env$app_source_pixel_calibration(source)
-  expect_equal(inferred$size, 2.5)
-  expect_identical(inferred$unit, "um")
+  expect_equal(simple[["Area (pixel^2)"]], 4)
+  expect_equal(simple[["First X (nm)"]], 25010)
+  expect_equal(simple$X, 50010)
+})
 
-  attr(source, "spatial_calibration") <- list(
-    Region1 = list(x_origin = 0, y_origin = 0, x_step = 25, y_step = -25,
-                   unit = "nm"),
-    Region2 = list(x_origin = 100, y_origin = 200, x_step = 25, y_step = -25,
-                   unit = "nm")
-  )
-  inferred <- env$app_source_pixel_calibration(source)
-  expect_equal(inferred$size, 25)
-  expect_identical(inferred$unit, "nm")
-
-  attr(source, "spatial_calibration")[["Region2"]]$x_step <- 30
-  expect_null(env$app_source_pixel_calibration(source))
-
-  attr(source, "spatial_calibration") <- list(
-    x_origin = 0, y_origin = 0, x_step = 2, y_step = 3,
-    unit = "um"
-  )
-  expect_null(env$app_source_pixel_calibration(source))
-
-  attr(source, "spatial_calibration")$y_step <- 2
-  attr(source, "spatial_calibration")$unit <- "map unit"
-  expect_null(env$app_source_pixel_calibration(source))
-
-  attr(source, "spatial_calibration") <- NULL
-  attr(source, "openspecy_spatial_unit") <- "um"
-  expect_equal(env$app_source_pixel_calibration(source)$size, 1)
+test_that("material axes include every label with space for wrapped names", {
+  env <- .source_in_memory_app_helpers()
+  classes <- paste("Polymer material with long name", seq_len(35))
+  names <- c(classes, "All Materials")
+  height <- env$app_summary_height(classes)
+  expect_gt(height, length(names) * 30)
+  expect_equal(env$app_summary_height(c("PE", "PP")), 320)
+  area <- data.frame(material = names, area = seq_along(names))
+  plots <- list(env$app_material_summary_plotly(classes),
+                env$app_material_area_plotly(area, "pixel", NULL))
+  for(plot in plots) {
+    axis <- plotly::plotly_build(plot)$x$layout$yaxis
+    expect_identical(axis$title$text, "Material Class")
+    expect_identical(axis$tickmode, "array")
+    expect_equal(as.numeric(axis$tickvals), 0:35)
+    expect_setequal(gsub("<br>", " ", axis$ticktext), names)
+  }
 })
 
 test_that("User Metadata settings restore atomically and reset omissions", {
@@ -1016,7 +1015,35 @@ test_that("User Metadata settings restore atomically and reset omissions", {
   csv_row <- data.frame(snapshot, check.names = FALSE)
   csv_row$pixel_unit <- NULL
   csv_row$future_setting <- "ignored"
+  old <- csv_row
+  old$pixel_unit <- "nm"
+  old$pixel_size <- 25000
+  restored <- env$app_user_metadata_import(old, defaults)$settings
+  expect_equal(restored$pixel_size, 1)
+  expect_identical(restored$pixel_unit, defaults$pixel_unit)
+  old$collapse_decision <- TRUE
+  restored <- env$app_user_metadata_import(old, defaults)$settings
+  expect_equal(restored$pixel_size, 25000)
+  expect_identical(restored$pixel_unit, "nm")
   parsed <- env$app_user_metadata_import(csv_row, defaults)
+  for (metric in c("log_tot_sig", "tot_sig")) {
+    saved <- csv_row
+    saved$signal_selection <- metric
+    restored <- env$app_user_metadata_import(saved, defaults)$settings
+    expect_identical(restored$signal_selection, "tot_sig")
+    expect_equal(restored$MinSNR, 4.567)
+    expect_identical(env$app_signal_metric_label(restored$signal_selection),
+                     "Total Signal")
+    values <- matrix(c(755, 4225, 1000, 933, 3440, 500), nrow = 3)
+    x <- as_OpenSpecy(1:3, spectra = values)
+    sums <- sig_noise(x, metric = restored$signal_selection, abs = FALSE)
+    expect_equal(unname(sums), colSums(values))
+    report <- env$app_threshold_quality_report(
+      "pixel", snr_value = sums[[1]], snr_threshold = restored$MinSNR,
+      signal_metric = restored$signal_selection
+    )
+    expect_identical(report$metric, "total_signal")
+  }
 
   expect_true(parsed$settings$threshold_decision)
   expect_equal(parsed$settings$MinSNR, 4.567)
@@ -1033,6 +1060,31 @@ test_that("User Metadata settings restore atomically and reset omissions", {
   invalid <- csv_row
   invalid$MinSNR <- "not numeric"
   expect_error(env$app_user_metadata_import(invalid, defaults), "MinSNR")
+})
+
+test_that("H5 grids ignore red-frame companion images", {
+  skip_if_not_installed("hdf5r")
+  skip_if_not_installed("png")
+  env <- .source_in_memory_app_helpers()
+  file <- tempfile(fileext = ".h5")
+  image <- sub("h5$", "png", file)
+  on.exit(unlink(c(file, image)), add = TRUE)
+  h5 <- hdf5r::H5File$new(file, mode = "w")
+  info <- h5$create_group("FileInfo")
+  info[["MetaData"]] <- as.integer(charToRaw(paste0(
+    '<VAR TYPE="System.Double" NAME="m_StartFrequency">100</VAR>',
+    '<VAR TYPE="System.Double" NAME="m_EndFrequency">300</VAR>'
+  )))
+  region <- h5$create_group("Regions")$create_group("Region1")
+  region[["Dataset"]] <- array(as.numeric(seq_len(12)), c(3, 2, 2))
+  region[["-StagePosXYZ"]] <- c(2, 2, 0, 18, 18, 0)
+  h5$close_all()
+  frame <- array(0, c(8, 8, 3))
+  frame[c(2, 7), 2:7, 1] <- frame[2:7, c(2, 7), 1] <- 1
+  png::writePNG(frame, image)
+  map <- env$app_read_uploaded_members(c(file, image))
+  expect_null(env$app_registered_visual(map))
+  expect_null(visual_image(map))
 })
 
 test_that("particle plotly places the alpha image above the heatmap boundary", {
@@ -1803,4 +1855,61 @@ test_that("XY crop helpers normalize box selections and crop displayed units", {
   expect_equal(ncol(cropped$spectra), 2L)
   expect_equal(cropped$metadata$x, c(1, 2))
   expect_identical(attr(cropped, "spatial_crop")$unit, "um")
+})
+
+test_that("particle area uses calibrated classes and totals", {
+  env <- .source_in_memory_app_helpers()
+  particles <- as_OpenSpecy(
+    1:3, spectra = matrix(1:9, 3), metadata = data.frame(area = c(1, 2, 4))
+  )
+  cal <- env$app_pixel_calibration(2, "um")
+  area <- env$app_material_area_data(particles, cal, c("ftir_PE", "PE", NA))
+  expect_equal(area$material, c("PE", "unknown", "All Materials"))
+  expect_equal(area$area, c(12, 16, 28))
+  bar <- plotly::plotly_build(env$app_material_area_plotly(area, "um", NULL))
+  expect_equal(as.numeric(bar$x$data[[1]]$x), area$area)
+  expect_null(bar$x$data[[1]]$error_x$array)
+  particles$metadata$area <- NULL
+  expect_null(env$app_material_area_data(particles, cal))
+})
+
+test_that("plastic shares use unmasked winners, strict cutoffs and fixed particles", {
+  env <- .source_in_memory_app_helpers()
+  reference <- list(
+    spectra = matrix(1:6, 2, dimnames = list(NULL, c("wood", "PE", "missing"))),
+    metadata = data.frame(material_type = c("not plastic", "Plastic", NA))
+  )
+  scores <- c(PE = 0.7, PE = 1, wood = 0.8, missing = 0.9, PE = NA, wood = 0)
+  sweep <- env$app_plastic_threshold_data(scores, reference)
+  expect_equal(sweep$cutoff, (0:10) / 10)
+  expect_equal(sweep$plastic[c(1, 8, 11)], c(2, 1, 0))
+  expect_equal(sweep$above[c(1, 8, 11)], c(4, 3, 0))
+  expect_equal(sweep$all_percent[c(1, 8, 11)], 100 * c(2, 1, 0) / 6)
+  expect_equal(sweep$above_percent[c(1, 8, 11)], c(50, 100 / 3, NA))
+  names(reference$metadata) <- "plastic_or_not"
+  expect_identical(env$app_plastic_threshold_data(scores, reference), sweep)
+  widget <- plotly::plotly_build(env$app_plastic_threshold_plotly(sweep, 0.73))
+  expect_length(widget$x$data, 2L)
+  expect_equal(widget$x$layout$shapes[[1]]$x0, 0.73)
+  expect_equal(widget$x$layout$shapes[[1]]$x1, 0.73)
+  areas <- c(5, 40, 10, 30, 10, 5)
+  weighted <- env$app_plastic_threshold_data(scores, reference, areas)
+  expect_equal(weighted[names(sweep)], sweep)
+  expect_equal(weighted$all_area_percent[c(1, 8, 11)], c(45, 40, 0))
+  expect_equal(weighted$above_area_percent[c(1, 8, 11)], c(100 * 45 / 85, 50, NA))
+  expect_equal(env$app_plastic_threshold_data(scores, reference, areas * 25), weighted)
+  expect_identical(env$app_plastic_threshold_data(scores, reference, areas * NA), sweep)
+  expect_identical(env$app_plastic_threshold_data(scores, reference, areas * 0), sweep)
+  zero <- env$app_plastic_threshold_data(scores, reference, c(1, 0, 0, 0, 0, 0))
+  expect_true(is.na(zero$above_area_percent[8]))
+  chart <- plotly::plotly_build(env$app_plastic_threshold_plotly(weighted, 0.73))
+  expect_length(chart$x$data, 4L)
+  expect_equal(as.numeric(chart$x$data[[3]]$y), weighted$all_area_percent)
+  expect_equal(chart$x$layout$shapes[[1]]$x0, 0.73)
+  png <- env$app_plastic_threshold_plot(weighted, 0.73)
+  expect_equal(png$data$y, unlist(weighted[env$app_plastic_series(weighted)$field], use.names = FALSE))
+  disabled <- plotly::plotly_build(env$app_plastic_threshold_plotly(sweep, -Inf))
+  expect_length(disabled$x$layout$shapes, 0L)
+  reference$metadata <- data.frame()
+  expect_null(env$app_plastic_threshold_data(scores, reference))
 })

@@ -1245,9 +1245,14 @@ app_upload_failure_guidance <- function(elapsed_seconds, mounted = FALSE) {
   )
 }
 
-# Vector-safe threshold truth table shared by map projection and direct tests.
-# Correlation uses an inclusive minimum (equal passes); signal/noise uses strict
-# interior bounds (equal to either bound fails).
+# Older settings used one connected strategy that followed the switches.
+app_connected_strategy <- function(signal, correlation) {
+  if(isTRUE(correlation)) {
+    if(isTRUE(signal)) "signal_correlation" else "correlation"
+  } else "signal"
+}
+
+# Correlation includes the minimum. Signal uses strict interior bounds.
 app_threshold_rejection_mask <- function(values, enabled, minimum,
                                          maximum = NULL) {
   values <- suppressWarnings(as.numeric(values))
@@ -1288,29 +1293,22 @@ app_ordinary_heatmap_data <- function(metadata, values, categorical,
   }
   rejection_reason <- as.character(rejection_reason)
   rejection_reason[!rejected] <- NA_character_
-  rejected_grid <- OpenSpecy:::.particle_map_grid(
-    metadata, ifelse(rejected, 1, NA_real_), 1, c(0, 0)
-  )$z
-  reason_levels <- unique(rejection_reason[rejected & !is.na(rejection_reason)])
-  reason_codes <- match(rejection_reason, reason_levels)
-  reason_grid <- OpenSpecy:::.particle_map_grid(
-    metadata, reason_codes, 1, c(0, 0)
-  )$z
-  reason_grid <- matrix(
-    ifelse(is.na(reason_grid), NA_character_, reason_levels[reason_grid]),
-    nrow = nrow(reason_grid), ncol = ncol(reason_grid)
-  )
+  # Index once so values and both masks share the last pixel in each cell.
+  grid <- OpenSpecy:::.particle_map_grid(metadata, seq_along(values), 1, c(0, 0))
+  index <- grid$z
+  cells <- function(v) matrix(v[index], nrow(index), ncol(index))
+  rejected_grid <- cells(ifelse(rejected, 1, NA_real_))
+  reason_grid <- cells(rejection_reason)
   if(categorical) {
     values <- droplevels(values)
     levels <- levels(values)
-    grid <- OpenSpecy:::.particle_map_grid(metadata, as.integer(values), 1,
-                                           c(0, 0))
+    grid$z <- cells(as.numeric(values))
     list(type = "heatmap_categorical", x = grid$x, y = grid$y, z = grid$z,
          levels = levels, legend_title = legend_title,
          palette = app_category_palette(levels), rejected = rejected_grid,
          rejection_reason = reason_grid, axis_unit = axis_unit)
   } else {
-    grid <- OpenSpecy:::.particle_map_grid(metadata, values, 1, c(0, 0))
+    grid$z <- cells(as.numeric(values))
     list(type = "heatmap", x = grid$x, y = grid$y, z = grid$z,
          legend_title = legend_title, rejected = rejected_grid,
          rejection_reason = reason_grid, axis_unit = axis_unit)
@@ -2423,51 +2421,6 @@ app_pixel_calibration <- function(pixel_size = 1, pixel_unit = "pixel") {
   )
 }
 
-app_source_pixel_calibration <- function(source) {
-  calibration <- attr(source, "spatial_calibration", exact = TRUE)
-  candidates <- if(is.list(calibration) && !is.null(calibration$x_origin)) {
-    list(calibration)
-  } else if(is.list(calibration)) {
-    Filter(function(item) is.list(item) && !is.null(item$x_origin), calibration)
-  } else {
-    list()
-  }
-
-  if(length(candidates)) {
-    inferred <- lapply(candidates, function(item) {
-      steps <- abs(suppressWarnings(as.numeric(c(item$x_step, item$y_step))))
-      unit <- if(is.null(item$unit) || !length(item$unit)) "" else
-        trimws(as.character(item$unit)[[1L]])
-      known_unit <- !is.na(unit) && nzchar(unit) &&
-        !tolower(unit) %in% c("map unit", "map units", "unknown")
-      square <- length(steps) == 2L && all(is.finite(steps)) &&
-        all(steps > 0) && isTRUE(all.equal(
-          steps[[1L]], steps[[2L]], tolerance = 1e-8
-        ))
-      if(!known_unit || !square) return(NULL)
-      list(size = mean(steps), unit = unit)
-    })
-    if(any(lengths(inferred) == 0L)) return(NULL)
-    sizes <- vapply(inferred, `[[`, numeric(1L), "size")
-    units <- vapply(inferred, `[[`, character(1L), "unit")
-    consistent_size <- all(vapply(
-      sizes,
-      function(value) isTRUE(all.equal(value, sizes[[1L]], tolerance = 1e-8)),
-      logical(1L)
-    ))
-    consistent_unit <- length(unique(tolower(units))) == 1L
-    if(consistent_size && consistent_unit) {
-      return(app_pixel_calibration(sizes[[1L]], units[[1L]]))
-    }
-    return(NULL)
-  }
-
-  # Processed particle RDS files already contain physical x/y values, so their
-  # unit-bearing metadata contract uses a neutral scale of one on re-upload.
-  spatial_unit <- attr(source, "openspecy_spatial_unit", exact = TRUE)
-  if(isTruthy(spatial_unit)) app_pixel_calibration(1, spatial_unit) else NULL
-}
-
 app_coordinate_calibration <- function(calibration) {
   if(!is.list(calibration) || is.null(calibration$x_origin)) return(NULL)
   values <- suppressWarnings(as.numeric(c(
@@ -2798,10 +2751,11 @@ app_particle_metadata_units <- function(metadata, pixel_size = 1,
   coordinate_calibration <- app_coordinate_calibration(
     coordinate_calibration
   )
-  report_unit <- if(is.null(coordinate_calibration)) {
-    pixel_unit
-  } else coordinate_calibration$unit
-  calibration <- app_pixel_calibration(pixel_size, report_unit)
+  # Physical stage coordinates can coexist with pixel-based particle sizes.
+  coordinate_unit <- if(is.null(coordinate_calibration)) pixel_unit else
+    coordinate_calibration$unit
+  location <- app_pixel_calibration(1, coordinate_unit)
+  calibration <- app_pixel_calibration(pixel_size, pixel_unit)
   result <- data.table::copy(data.table::as.data.table(metadata))
   x_coordinates <- intersect(c("x", "centroid_x", "first_x", "rand_x"),
                              names(result))
@@ -2812,7 +2766,6 @@ app_particle_metadata_units <- function(metadata, pixel_size = 1,
     names(result)
   )
   coordinates <- c(x_coordinates, y_coordinates)
-  linear <- c(coordinates, dimensions)
   area <- intersect(c("area", "convex_hull_area"), names(result))
   if(is.null(coordinate_calibration)) {
     for(column in coordinates) {
@@ -2838,10 +2791,13 @@ app_particle_metadata_units <- function(metadata, pixel_size = 1,
     volume_name <- paste0("volume_", calibration$volume_suffix)
     result[[volume_name]] <- sqrt(pmax(result$area, 0))^3
   }
-  if(length(linear)) {
-    data.table::setnames(
-      result, linear, paste0(linear, "_", calibration$length_suffix)
-    )
+  if(length(coordinates)) {
+    data.table::setnames(result, coordinates,
+                         paste0(coordinates, "_", location$length_suffix))
+  }
+  if(length(dimensions)) {
+    data.table::setnames(result, dimensions,
+                         paste0(dimensions, "_", calibration$length_suffix))
   }
   if(length(area)) {
     data.table::setnames(
@@ -2879,7 +2835,7 @@ app_signal_metric_label <- function(metric) {
     run_sig_over_noise = "Signal Over Noise",
     SNiff = "SNiff",
     sig_times_noise = "Signal Times Noise",
-    log_tot_sig = "Total Signal"
+    tot_sig = "Total Signal"
   )
   metric <- as.character(metric)[1L]
   if(is.na(metric) || !metric %in% names(labels)) return("Signal to Noise")
@@ -2897,10 +2853,11 @@ app_selection_metadata_display <- function(metadata, simple = TRUE,
   coordinate_calibration <- app_coordinate_calibration(
     coordinate_calibration
   )
-  report_unit <- if(is.null(coordinate_calibration)) {
-    pixel_unit
-  } else coordinate_calibration$unit
-  calibration <- app_pixel_calibration(pixel_size, report_unit)
+  # Physical stage coordinates can coexist with pixel-based particle sizes.
+  coordinate_unit <- if(is.null(coordinate_calibration)) pixel_unit else
+    coordinate_calibration$unit
+  location <- app_pixel_calibration(1, coordinate_unit)
+  calibration <- app_pixel_calibration(pixel_size, pixel_unit)
   result <- app_particle_metadata_units(
     metadata, pixel_size, pixel_unit, coordinate_calibration
   )
@@ -2928,10 +2885,10 @@ app_selection_metadata_display <- function(metadata, simple = TRUE,
     paste0("feret_max_", calibration$length_suffix),
     paste0("convex_hull_area_", calibration$area_suffix),
     paste0("volume_", calibration$volume_suffix),
-    paste0("first_x_", calibration$length_suffix),
-    paste0("first_y_", calibration$length_suffix)
+    paste0("first_x_", location$length_suffix),
+    paste0("first_y_", location$length_suffix)
   ) else character()
-  coordinate_columns <- paste0(c("x", "y"), "_", calibration$length_suffix)
+  coordinate_columns <- paste0(c("x", "y"), "_", location$length_suffix)
   coordinate_columns <- intersect(coordinate_columns, names(result))
   keep <- intersect(
     c("material_class", "match_val",
@@ -2962,8 +2919,8 @@ app_selection_metadata_display <- function(metadata, simple = TRUE,
     paste0("Feret Maximum (", calibration$unit, ")"),
     paste0("Convex Hull Area (", calibration$unit, "^2)"),
     paste0("Estimated Volume (", calibration$unit, "^3)"),
-    paste0("First X (", calibration$unit, ")"),
-    paste0("First Y (", calibration$unit, ")")
+    paste0("First X (", location$unit, ")"),
+    paste0("First Y (", location$unit, ")")
   )
   names(particle_friendly) <- particle_columns
   labels <- c(friendly, particle_friendly, coordinate_friendly)
@@ -3161,6 +3118,38 @@ app_material_summary_data <- function(material, confidence = 0.95) {
   result
 }
 
+# Keep every class visible, including names with no spaces to wrap at.
+app_class_labels <- function(values) {
+  vapply(as.character(values), function(value) {
+    lines <- strwrap(value, width = 21L)
+    paste(gsub("(.{20})(?=.)", "\\1\n", lines, perl = TRUE), collapse = "\n")
+  }, character(1), USE.NAMES = FALSE)
+}
+
+app_summary_height <- function(material) {
+  labels <- unique(app_standardize_material_class(material))
+  labels[is.na(labels) | !nzchar(labels)] <- "unknown"
+  lines <- strsplit(app_class_labels(c(unique(labels), "All Materials")), "\n")
+  # Categorical ticks are equally spaced, so allow room for the tallest one.
+  max(320L, 90L + length(lines) * (8L + 16L * max(lengths(lines))))
+}
+
+app_class_axis <- function(values) {
+  labels <- app_class_labels(values)
+  list(
+    type = "category", categoryorder = "array", categoryarray = values,
+    tickmode = "array", tickvals = seq_along(values) - 1L,
+    ticktext = gsub("\n", "<br>", htmltools::htmlEscape(labels), fixed = TRUE),
+    tickfont = list(size = 12), automargin = TRUE,
+    title = list(text = "Material Class", standoff = 12)
+  )
+}
+
+app_class_margin <- function(values) {
+  lines <- unlist(strsplit(app_class_labels(values), "\n"), use.names = FALSE)
+  list(l = 52 + 8 * max(nchar(lines)), r = 22, b = 58, t = 24)
+}
+
 app_material_summary_plot <- function(material, palette = NULL) {
   data <- app_material_summary_data(material)
   values <- data$material_class
@@ -3183,6 +3172,7 @@ app_material_summary_plot <- function(material, palette = NULL) {
     ) +
     theme_black_minimal(base_size = 15) +
     ggplot2::theme(legend.position = "none") +
+    ggplot2::scale_y_discrete(labels = app_class_labels) +
     ggplot2::labs(x = "Count", y = "Material Class")
 }
 
@@ -3235,12 +3225,175 @@ app_material_summary_plotly <- function(material, palette = NULL) {
   ) |>
     plotly::layout(
       xaxis = list(title = "Count", rangemode = "tozero"),
-      yaxis = list(title = "Material Class"),
+      yaxis = app_class_axis(data$material_class),
+      margin = app_class_margin(data$material_class),
       paper_bgcolor = app_theme$panel,
       plot_bgcolor = app_theme$panel,
       font = list(color = app_theme$text), showlegend = FALSE
     ) |>
     plotly::config(displaylogo = FALSE)
+}
+
+# One row per material plus the same aggregate used by the count chart.
+app_material_area_data <- function(particles, calibration, material = NULL) {
+  area <- particles$metadata[["area"]]
+  if(!length(area) || any(!is.finite(area) | area < 0)) return(NULL)
+  summary <- app_particle_summary_table(
+    particles, calibration$size, calibration$unit, material
+  )
+  totals <- summary[[paste0("total_area_", calibration$area_suffix)]]
+  idx <- order(totals, summary$material_class)
+  data.frame(
+    material = c(summary$material_class[idx], "All Materials"),
+    area = c(totals[idx], sum(totals))
+  )
+}
+
+app_material_area_plotly <- function(data, unit, palette) {
+  missing <- setdiff(data$material, names(palette))
+  palette <- c(palette, app_category_palette(missing))
+  plotly::plot_ly(
+    data, x = ~area, y = ~factor(material, levels = material),
+    type = "bar", orientation = "h",
+    marker = list(color = unname(palette[data$material])),
+    hovertemplate = paste0("%{y}<br>Total area: %{x:,.6~g} ", unit,
+                           "\u00b2<extra></extra>")
+  ) |>
+    plotly::layout(
+      xaxis = list(title = paste0("Total Area (", unit, "\u00b2)"),
+                   rangemode = "tozero"),
+      yaxis = app_class_axis(data$material),
+      margin = app_class_margin(data$material),
+      paper_bgcolor = app_theme$panel, plot_bgcolor = app_theme$panel,
+      font = list(color = app_theme$text), showlegend = FALSE
+    ) |>
+    plotly::config(displaylogo = FALSE)
+}
+
+app_material_area_plot <- function(data, unit) {
+  data$material <- factor(data$material, levels = data$material)
+  ggplot2::ggplot(data, ggplot2::aes(x = area, y = material, fill = material)) +
+    ggplot2::geom_col() +
+    ggplot2::scale_fill_manual(values = app_category_palette(data$material)) +
+    theme_black_minimal(base_size = 15) +
+    ggplot2::theme(legend.position = "none") +
+    ggplot2::scale_y_discrete(labels = app_class_labels) +
+    ggplot2::labs(x = paste0("Total Area (", unit, "\u00b2)"), y = "Material Class")
+}
+
+# Scores are named by the winning reference, one per final particle. Use
+# library types before the current cutoff turns low-scoring classes unknown.
+app_plastic_threshold_data <- function(scores, reference, area = NULL) {
+  if(!length(scores) || !any(is.finite(scores))) return(NULL)
+  md <- reference$metadata
+  types <- md[["material_type"]]
+  if(is.null(types)) types <- md[["plastic_or_not"]]
+  if(is.null(types)) return(NULL)
+  types <- tolower(trimws(as.character(types)))
+  if(!any(types %in% c("plastic", "not plastic"))) return(NULL)
+  ids <- colnames(reference$spectra)
+  if(is.null(ids)) ids <- md$sample_name
+  index <- match(names(scores), ids)
+  if(!any(!is.na(index))) return(NULL)
+  plastic <- types[index] %in% "plastic"
+  cutoff <- (0:10) / 10
+  eligible <- is.finite(scores)
+  above <- vapply(cutoff, function(t) sum(eligible & scores > t), integer(1))
+  hits <- vapply(cutoff, function(t) sum(eligible & scores > t & plastic), integer(1))
+  result <- data.frame(
+    cutoff = cutoff, total = length(scores), above = above, plastic = hits,
+    all_percent = 100 * hits / length(scores),
+    above_percent = ifelse(above > 0, 100 * hits / above, NA_real_)
+  )
+
+  # A common pixel area cancels in each ratio. Keep the count chart when
+  # areas are unavailable rather than silently changing the particle set.
+  if(!is.numeric(area) || length(area) != length(scores) ||
+     any(!is.finite(area) | area < 0) || sum(area) <= 0) return(result)
+  passing_area <- vapply(cutoff, function(t) {
+    sum(area[eligible & scores > t])
+  }, numeric(1))
+  plastic_area <- vapply(cutoff, function(t) {
+    sum(area[eligible & scores > t & plastic])
+  }, numeric(1))
+  result$all_area_percent <- 100 * plastic_area / sum(area)
+  result$above_area_percent <- ifelse(
+    passing_area > 0, 100 * plastic_area / passing_area, NA_real_
+  )
+  result
+}
+
+app_plastic_series <- function(data) {
+  styles <- data.frame(
+    field = c("all_percent", "above_percent", "all_area_percent", "above_area_percent"),
+    label = c("All particles", "Particles above cutoff", "Total area", "Area above cutoff"),
+    color = c(app_theme$accent, app_theme$success, "#FFB454", "#C4A7FF"),
+    dash = c("solid", "dot", "solid", "dot"),
+    symbol = c("circle", "diamond", "square", "triangle-up")
+  )
+  styles[styles$field %in% names(data), ]
+}
+
+app_plastic_threshold_plotly <- function(data, minimum) {
+  marker <- if(is.finite(minimum)) list(list(
+    type = "line", x0 = minimum, x1 = minimum, y0 = 0, y1 = 1, yref = "paper",
+    line = list(color = app_theme$reference, dash = "dash", width = 2)
+  )) else list()
+  styles <- app_plastic_series(data)
+  plot <- plotly::plot_ly()
+  for(i in seq_len(nrow(styles))) {
+    plot <- plotly::add_trace(
+      plot, x = data$cutoff, y = data[[styles$field[i]]],
+      name = styles$label[i], type = "scatter", mode = "lines+markers",
+      line = list(color = styles$color[i], dash = styles$dash[i], width = 2),
+      marker = list(color = styles$color[i], symbol = styles$symbol[i]),
+      hovertemplate = paste0(
+        "Correlation > %{x:.1f}<br>Plastic share: %{y:.1f}%",
+        "<br>", data$plastic, " plastic matches among ", data$above,
+        " passing particles (", data$total, " total)<extra>%{fullData.name}</extra>"
+      )
+    )
+  }
+  plot |>
+    plotly::layout(
+      xaxis = list(title = "Correlation threshold", tick0 = 0, dtick = 0.1,
+                   range = c(-0.03, 1.03)),
+      yaxis = list(title = "Plastic share (%)", ticksuffix = "%",
+                   range = c(-4, 104), dtick = 25),
+      shapes = marker, legend = list(orientation = "h", y = 1.03, yanchor = "bottom"),
+      margin = list(t = 65, l = 65, b = 52, r = 16),
+      paper_bgcolor = app_theme$panel, plot_bgcolor = app_theme$panel,
+      font = list(color = app_theme$text)
+    ) |>
+    plotly::config(displaylogo = FALSE)
+}
+
+app_plastic_threshold_plot <- function(data, minimum) {
+  styles <- app_plastic_series(data)
+  series <- data.frame(
+    x = rep(data$cutoff, nrow(styles)),
+    y = unlist(data[styles$field], use.names = FALSE),
+    group = factor(rep(styles$label, each = nrow(data)), levels = styles$label)
+  )
+  plot <- ggplot2::ggplot(series, ggplot2::aes(x, y, color = group, linetype = group)) +
+    ggplot2::geom_line(na.rm = TRUE) + ggplot2::geom_point(na.rm = TRUE) +
+    ggplot2::scale_color_manual(values = styles$color) +
+    ggplot2::scale_linetype_manual(values = ifelse(styles$dash == "dot", "dotted", "solid")) +
+    ggplot2::scale_x_continuous(breaks = data$cutoff) +
+    ggplot2::scale_y_continuous(limits = c(0, 100)) +
+    theme_black_minimal(base_size = 15) +
+    ggplot2::theme(legend.position = "top") +
+    ggplot2::guides(color = ggplot2::guide_legend(nrow = 2),
+                    linetype = ggplot2::guide_legend(nrow = 2)) +
+    ggplot2::labs(x = "Correlation threshold", y = "Plastic share (%)",
+                  color = NULL, linetype = NULL,
+                  caption = paste("Best match strictly above cutoff.",
+                                  data$total[1], "particles held fixed.",
+                                  if(is.finite(minimum)) paste("Run threshold", minimum) else ""))
+  if(is.finite(minimum)) plot <- plot + ggplot2::geom_vline(
+    xintercept = minimum, color = app_theme$reference, linetype = "dashed"
+  )
+  plot
 }
 
 app_histogram_ggplot <- function(values, thresholds = numeric(), xlab) {
@@ -3537,12 +3690,12 @@ app_uploaded_metadata_table <- function(metadata, selected = integer(),
 }
 
 app_selected_metadata <- function(x, selected_match, signal_to_noise) {
-  # Downloaded/matched output keeps every column regardless of source size --
-  # the large-source reduction in app_uploaded_metadata_display() is a
-  # display-only convenience for the Uploaded Metadata tab.
-  metadata <- app_uploaded_metadata_display(
-    app_uploaded_metadata_cache(x, signal_to_noise), large = FALSE
-  )
+  # Keep the full set of columns, but format only the selected rows.
+  ids <- unique(as.character(selected_match$object_id))
+  rows <- match(ids, x$metadata$col_id)
+  metadata <- data.table::as.data.table(x$metadata)[rows]
+  metadata$signal_to_noise <- signal_to_noise[match(ids, colnames(x$spectra))]
+  metadata <- app_uploaded_metadata_display(metadata, large = FALSE)
   selected_match <- data.table::copy(
     data.table::as.data.table(selected_match)
   )
@@ -4445,6 +4598,10 @@ app_standard_settings <- function(preset, defaults) {
     overrides <- list(
       spatial_decision = TRUE,
       collapse_decision = TRUE,
+      pixel_size = 25,
+      pixel_unit = "um",
+      particle_area_threshold = 2,
+      particle_id_strategy = "signal",
       threshold_decision = TRUE,
       signal_basis = "raw_smoothed",
       signal_selection = "sig_times_noise",
@@ -4525,6 +4682,20 @@ app_user_metadata_import <- function(snapshot, defaults) {
     } else {
       settings[[id]] <- as.character(raw)
     }
+  }
+  # Older maps auto-filled stage spacing even when collapse was disabled.
+  if("collapse_decision" %in% present && !isTRUE(settings$collapse_decision)) {
+    settings$pixel_size <- defaults$pixel_size
+    settings$pixel_unit <- defaults$pixel_unit
+  }
+  # Older app exports used log_tot_sig for the Total Signal menu item.
+  if(identical(settings$signal_selection, "log_tot_sig")) {
+    settings$signal_selection <- "tot_sig"
+  }
+  if(identical(settings$particle_id_strategy, "collapse")) {
+    settings$particle_id_strategy <- app_connected_strategy(
+      settings$threshold_decision, settings$cor_threshold_decision
+    )
   }
   app_xy_crop_bounds(
     isTRUE(settings$xy_crop_decision),
@@ -5620,7 +5791,7 @@ app_threshold_quality_report <- function(
 
   signal_details <- switch(
     match.arg(signal_metric, c(
-      "run_sig_over_noise", "SNiff", "sig_times_noise", "log_tot_sig"
+      "run_sig_over_noise", "SNiff", "sig_times_noise", "tot_sig"
     )),
     run_sig_over_noise = list(
       label = "Signal-to-noise ratio", metric = "snr"
@@ -5629,7 +5800,7 @@ app_threshold_quality_report <- function(
     sig_times_noise = list(
       label = "Signal times noise", metric = "signal_times_noise"
     ),
-    log_tot_sig = list(
+    tot_sig = list(
       label = "Total signal", metric = "total_signal"
     )
   )
@@ -6261,7 +6432,11 @@ app_particle_plotly <- function(data, source = "heat_plot", select = NULL) {
   if (!categorical && continuous_range[[1L]] == continuous_range[[2L]]) {
     continuous_range <- continuous_range + c(-0.5, 0.5)
   }
-  hover_text <- app_heatmap_hover_text(data, legend_title, levels)
+  # Let Plotly format large numeric maps on demand instead of sending
+  # one fully formatted coordinate string for every cell.
+  compact_hover <- !categorical && length(z) > 10000L
+  if(!categorical) z[!is.finite(z)] <- NA_real_
+  hover_text <- if(!compact_hover) app_heatmap_hover_text(data, legend_title, levels)
   rejected <- if(is.null(data$rejected)) {
     matrix(NA_real_, nrow = nrow(data$z), ncol = ncol(data$z))
   } else {
@@ -6296,7 +6471,11 @@ app_particle_plotly <- function(data, source = "heat_plot", select = NULL) {
       zmin = if (categorical) 0.5 else continuous_range[[1L]],
       zmax = if (categorical) length(levels) + 0.5 else continuous_range[[2L]],
       showscale = FALSE,
-      hoverinfo = "text", text = hover_text, hoverongaps = FALSE
+      hoverinfo = "text", text = hover_text, hoverongaps = FALSE,
+      hovertemplate = if(compact_hover) paste0(
+        "x (", axis_unit, "): %{x}<br>y (", axis_unit, "): %{y}<br>",
+        legend_title, ": %{z:.3~g}<extra></extra>"
+      )
     ) |>
     plotly::add_trace(
       x = data$x, y = data$y, z = rejected_z, type = "heatmap",
@@ -6314,7 +6493,11 @@ app_particle_plotly <- function(data, source = "heat_plot", select = NULL) {
       name = "XY crop box selector"
     )
   layout_images <- list()
-  if(!is.null(data$visual_image) && length(dim(data$visual_image)) == 3L) {
+  if(!is.null(data$visual_layout_image)) {
+    overlay <- data$visual_layout_image
+    overlay$opacity <- overlay_opacity
+    layout_images <- list(overlay)
+  } else if(!is.null(data$visual_image) && length(dim(data$visual_image)) == 3L) {
     image <- pmin(pmax(data$visual_image, 0), 1)
     layout_images <- list(app_visual_layout_image(
       if(is.null(data$visual_x)) data$x else data$visual_x,

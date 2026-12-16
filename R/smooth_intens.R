@@ -86,8 +86,22 @@ smooth_intens.OpenSpecy <- function(x, polynomial = 3,
   x <- as_OpenSpecy(x)
 
   if(type == "sg") {
-    filt <- .sgfilt_matrix(x$spectra, p = polynomial, n = window,
-                           m = derivative, ...)
+    # Each spectrum is independent. Bound the padded vector and the
+    # intermediate copies made by stats::filter on large maps.
+    kernel <- .sgolay_filter(p = polynomial, n = window, m = derivative, ...)
+    width <- max(1L, floor(2^21 / (nrow(x$spectra) + nrow(kernel))))
+    if (ncol(x$spectra) <= width) {
+      filt <- .apply_sg_kernel(x$spectra, kernel)
+    } else {
+      filt <- matrix(NA_real_, nrow(x$spectra), ncol(x$spectra),
+                     dimnames = list(NULL, colnames(x$spectra)))
+      for (start in seq.int(1L, ncol(filt), by = width)) {
+        cols <- start:min(ncol(filt), start + width - 1L)
+        block <- .apply_sg_kernel(x$spectra[, cols, drop = FALSE], kernel)
+        filt[, cols] <- if (abs) abs(block) else block
+      }
+      abs <- FALSE
+    }
   } else if(type == "wh") {
     filt <- .whittaker_matrix(
       .derivative_matrix(x$spectra,
@@ -144,7 +158,10 @@ calc_window_points.OpenSpecy <- function(x, wavenum_width = 70, ...){
 }
 
 .sgfilt_matrix <- function(y, p, n, m, ...) {
-  filt <- .sgolay_filter(p = p, n = n, m = m, ...)
+  .apply_sg_kernel(y, .sgolay_filter(p = p, n = n, m = m, ...))
+}
+
+.apply_sg_kernel <- function(y, filt) {
   len <- nrow(y)
   n <- nrow(filt)
   k <- floor(n / 2)
