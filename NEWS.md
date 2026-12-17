@@ -1,5 +1,9 @@
 # OpenSpecy 2.0.3
 
+- Compact maps now retain each pixel's signal score in Top Matches and
+  metadata when stored spectrum IDs differ from pixel IDs.
+  Match percentages stay hidden while no scores are available.
+
 - Load Settings now applies MIPPR or Default even when selected during app
   startup. The confirmation appears directly below the preset selector.
   The MIPPR Thermo Fisher iN10 MX preset uses 25 µm square pixels and a

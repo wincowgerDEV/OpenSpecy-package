@@ -6,7 +6,12 @@ unnecessary copies for single-region H5 reads and bound signal, spectral
 and spatial smoothing workspaces. Use the existing Spatial Smooth node
 once after crop on ordinary maps, correcting accidental double filtering.
 Check single-pass equivalence within 1e-12 including block boundaries, measure
-the original file, and run focused and full package tests. Hosted impact is shared Shiny source, static gate only.
+the original file, and run focused and full package tests.
+Hosted impact includes the shared Shiny signal calculation and map exports.
+Map compact scores back to source IDs for every metric. Compare all 208 Test
+Map pixels with the expanded spectra and verify the local and hosted CSVs.
+Omit match percentages when there are no scores and verify recovery after
+enabling the threshold required for particle grouping.
 Keep the Run gate as owner. No file means no analysis. A staged upload or
 relevant change marks Run dirty. Run commits settings and publishes the
 canonical result or a diagnostic that allows correction and retry.

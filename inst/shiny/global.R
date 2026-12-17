@@ -1913,6 +1913,15 @@ app_snr_range_bands <- function(axis, settings) {
   bands
 }
 
+app_source_signal_values <- function(source, values, value_ids) {
+  if(!is_Specs(source)) return(stats::setNames(values, value_ids))
+  # Compact spectra are scored once per value. Each source pixel needs its
+  # own score, including repeated values and NA for suppressed pixels.
+  coordinates <- specs_coordinates(source, columns = c("source_id", "value_id"))
+  stats::setNames(values[match(coordinates$value_id, value_ids)],
+                  coordinates$source_id)
+}
+
 app_raw_snr_basis <- function(x, settings) {
   basis <- app_intensity_snr_basis(x, settings)
   if(!isTRUE(settings$range_decision)) return(basis)

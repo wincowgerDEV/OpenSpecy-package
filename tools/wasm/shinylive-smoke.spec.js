@@ -899,6 +899,19 @@ test("landing page embeds a working OpenSpecy Shinylive app", async ({ page }, t
   await setShinyCheckbox(
     appFrame.locator("#top_n_per_organization"), false
   );
+  // Exercise per-pixel scores from the compact map, without a cached
+  // background mask or any particle averaging.
+  await setShinyCheckbox(appFrame.locator("#load_entire_map"), false);
+  await setShinyCheckbox(appFrame.locator("#collapse_decision"), false);
+  await setShinyCheckbox(appFrame.locator("#threshold_decision"), false);
+  for (const [id, value] of [
+    ["signal_basis", "raw_smoothed"],
+    ["signal_selection", "run_sig_over_noise"],
+  ]) {
+    const control = appFrame.locator(`#${id}`);
+    await control.evaluate((select, next) => select.selectize.setValue(next), value);
+    await expect(control).toHaveValue(value);
+  }
   await expect(runButton).toBeVisible({ timeout: 60000 });
   await expect(runButton).toBeEnabled({ timeout: 60000 });
   await runButton.click();
@@ -997,28 +1010,23 @@ test("landing page embeds a working OpenSpecy Shinylive app", async ({ page }, t
     runtimeDiagnostics,
   });
 
-  // Thresholded Particles is contextual to map uploads with collapsing on.
-  // Enable the SNR threshold that owns the logical feature mask used for
-  // collapsing, then click Run so the change actually takes effect.
-  await setShinyCheckbox(appFrame.locator("#threshold_decision"), false);
-  await setShinyCheckbox(appFrame.locator("#load_entire_map"), false);
+  // Run once without the required threshold. The app should explain the
+  // missing setting without rendering a match percentage for zero scores.
   await setShinyCheckbox(appFrame.locator("#collapse_decision"), true);
+  await appFrame.locator("#particle_id_strategy").evaluate((select) => {
+    select.value = "signal";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await expect(appFrame.locator("#particle_id_strategy")).toHaveValue("signal");
   await expect(runButton).toBeVisible({ timeout: 60000 });
   await expect(runButton).toBeEnabled({ timeout: 60000 });
   await runButton.click();
   await expect(appFrame.locator("html")).not.toHaveClass(/\bshiny-busy\b/, {
     timeout: 300000,
   });
-  const mapSnrThreshold = await appFrame.locator("#heatmapA")
-    .evaluate((plot) => {
-      const trace = (plot.data || []).find((candidate) =>
-        candidate.type === "heatmap" && Array.isArray(candidate.z)
-      );
-      const values = (trace?.z || []).flat(Infinity)
-        .filter(Number.isFinite).sort((left, right) => left - right);
-      return values.length ? values[Math.floor(values.length / 2)] : null;
-    });
-  expect(Number.isFinite(mapSnrThreshold)).toBe(true);
+  // Use a known cutoff for CA_tiny_map. The previous heatmap can show
+  // material classes or correlations instead of signal scores.
+  const mapSnrThreshold = 1;
   await appFrame.locator("#MinSNR").evaluate((input, value) => {
     input.value = String(value);
     input.dispatchEvent(new Event("input", { bubbles: true }));

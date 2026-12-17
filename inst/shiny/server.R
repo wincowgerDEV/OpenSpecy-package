@@ -1893,7 +1893,6 @@ observeEvent(input$run_analysis, {
       names(values) <- index$source_id
       return(values)
     }
-    compact_metric_change <- FALSE
     if(is_Specs(source)) {
       background <- attr(source, "background")
       policy <- background$policy
@@ -1920,7 +1919,7 @@ observeEvent(input$run_analysis, {
           return(values)
         }
       }
-      if(compact_metric_change && ncol(source$values) == 0L) {
+      if(ncol(source$values) == 0L) {
         source_ids <- specs_coordinates(source, columns = "source_id")$source_id
         return(stats::setNames(rep(NA_real_, length(source_ids)), source_ids))
       }
@@ -1933,15 +1932,7 @@ observeEvent(input$run_analysis, {
       basis, step = 10,
       metric = metric, abs = FALSE
     )
-    if(compact_metric_change) {
-      coordinates <- specs_coordinates(source, columns = c("source_id", "value_id"))
-      # Suppressed spectra have no corresponding retained value column.
-      return(stats::setNames(values[match(coordinates$value_id,
-                                         colnames(basis$spectra))],
-                             coordinates$source_id))
-    }
-    names(values) <- colnames(basis$spectra)
-    values
+    app_source_signal_values(source, values, colnames(basis$spectra))
   })
 
   signal_eligible <- reactive({
@@ -4303,9 +4294,10 @@ output$threshold_summary <- renderUI({
 
     signal_pass <- if(live_signal()$enabled) !live_signal()$rejected
     correlation_values <- if(isTRUE(settings$correlation_active)) {
-      pixel_projection()$correlation
-    } else {
-      NULL
+      # A run awaiting a required threshold has no match scores. A progress
+      # bar with zero available pixels would calculate 0/0.
+      scores <- pixel_projection()$correlation
+      if(any(!is.na(scores))) scores
     }
 
     metric_items <- list()

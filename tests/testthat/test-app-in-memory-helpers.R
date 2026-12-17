@@ -33,6 +33,24 @@ test_that("the in-memory upload cap is exactly 10 GiB in total", {
   expect_true(env$app_validate_upload_size(NULL)$ok)
 })
 
+test_that("compact map signal scores follow source pixels in Top Matches", {
+  env <- .source_in_memory_app_helpers()
+  map <- read_any(read_extdata("CA_tiny_map.zip"), representation = "Specs")
+  basis <- decompress_spec(map, expand = FALSE)
+  full <- decompress_spec(map, expand = TRUE)
+  score <- function(x) {
+    sig_noise(x, step = 10, metric = "run_sig_over_noise", abs = FALSE)
+  }
+  ids <- colnames(basis$spectra)
+  values <- score(basis)
+  actual <- env$app_source_signal_values(map, rev(values), rev(ids))
+  expect_identical(names(actual), colnames(full$spectra))
+  expect_equal(sum(is.finite(actual)), 208L)
+  expect_equal(unname(actual), unname(score(full)))
+  expect_identical(env$app_source_signal_values(basis, values, ids),
+                   stats::setNames(values, ids))
+})
+
 test_that("compact Top Matches obeys requested and default Top N", {
   env <- .source_in_memory_app_helpers()
   library_ids <- paste0("lib", seq_len(12))
